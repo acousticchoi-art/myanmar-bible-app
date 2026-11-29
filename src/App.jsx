@@ -184,6 +184,43 @@ export default function App() {
   const [showSetup,setShowSetup]=useState(()=>setupNeeded(localStorage))
   const [lang,setLang]=useState(()=>localStorage.getItem('bible-language')==='ko'?'ko':'my')
   const [showBrandSplash,setShowBrandSplash]=useState(()=>{try{return !sessionStorage.getItem('kyanza-splash-seen')}catch{return false}})
+  const [installed,setInstalled]=useState(()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)
+  const [installPrompt,setInstallPrompt]=useState(null)
+  const [showInstall,setShowInstall]=useState(false)
+  const [installHelp,setInstallHelp]=useState(false)
+  const ios=/iPad|iPhone|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+  const mobile=ios||/Android/i.test(navigator.userAgent)
+  useEffect(()=>{
+    const mode=window.matchMedia('(display-mode: standalone)')
+    const sync=()=>setInstalled(mode.matches||navigator.standalone===true)
+    const capture=event=>{event.preventDefault();setInstallPrompt(event)}
+    const complete=()=>{setInstalled(true);setInstallPrompt(null);setShowInstall(false);try{localStorage.setItem('kyanza-install-guide-seen','1')}catch{}}
+    window.addEventListener('beforeinstallprompt',capture)
+    window.addEventListener('appinstalled',complete)
+    mode.addEventListener?.('change',sync)
+    return()=>{window.removeEventListener('beforeinstallprompt',capture);window.removeEventListener('appinstalled',complete);mode.removeEventListener?.('change',sync)}
+  },[])
+  useEffect(()=>{
+    if(showSetup||showBrandSplash||installed||!mobile)return
+    try{if(localStorage.getItem('kyanza-install-guide-seen')==='1')return}catch{}
+    setShowInstall(true)
+  },[showSetup,showBrandSplash,installed,mobile])
+  const dismissInstall=()=>{
+    setShowInstall(false);setInstallHelp(false)
+    try{localStorage.setItem('kyanza-install-guide-seen','1')}catch{}
+  }
+  const requestInstall=async()=>{
+    if(!installPrompt){setInstallHelp(true);return}
+    const prompt=installPrompt
+    setInstallPrompt(null)
+    try{
+      await prompt.prompt()
+      const result=await prompt.userChoice
+      if(result.outcome==='accepted')dismissInstall()
+      else setInstallHelp(true)
+    }catch{setInstallHelp(true)}
+  }
+
   const [burmeseBook,setBurmeseBook]=useState(null), [kjvBook,setKjvBook]=useState(null), [nivBook,setNivBook]=useState(null), [koreanBook,setKoreanBook]=useState(null)
   const [secondaryBurmeseBook,setSecondaryBurmeseBook]=useState(null), [secondaryKjvBook,setSecondaryKjvBook]=useState(null), [secondaryNivBook,setSecondaryNivBook]=useState(null), [secondaryKoreanBook,setSecondaryKoreanBook]=useState(null)
   const [bibleLoading,setBibleLoading]=useState(false)
@@ -756,7 +793,7 @@ export default function App() {
       </button>
     </div>)}
     <p style={{margin:0,fontSize:11,color:'var(--muted)',lineHeight:1.6}}>{lang==='ko'?'저장된 성경과 메모는 이 기기에 보관됩니다. 저장 공간을 확보하고 홈 화면에 앱을 추가하면 오프라인 실행이 더 편리합니다.':'ကျမ်းစာနှင့် မှတ်စုများကို ဤစက်တွင် သိမ်းထားပါသည်။ နေရာလွတ်ရှိရန် စစ်ဆေးပါ။'}</p>
-  </div></div><div className="options-group"><div className="options-group-heading">{lang==='ko'?'앱 언어':'အက်ပ်ဘာသာစကား'}</div><div className="option-language-picker"><button className={lang==='ko'?'active':''} onClick={()=>changeLang('ko')} aria-pressed={lang==='ko'}>한국어</button><button className={lang==='my'?'active':''} onClick={()=>changeLang('my')} aria-pressed={lang==='my'}>မြန်မာ</button></div></div><div className="options-group"><div className="options-group-heading">{lang==='ko'?'읽기 환경':'ဖတ်ရှုမှုအပြင်အဆင်'}</div><button className="option-row" onClick={()=>setDark(!dark)}><span className="option-row-icon">{dark?<Moon size={18}/>:<Sun size={18}/>}</span><span className="option-row-copy"><strong>{lang==='ko'?'화면 테마':'မျက်နှာပြင်ပုံစံ'}</strong><small>{lang==='ko'?'밝게 또는 어둡게':'အလင်း သို့မဟုတ် အမှောင်'}</small></span><span className="option-status">{dark?(lang==='ko'?'다크':'အမှောင်'):(lang==='ko'?'라이트':'အလင်း')}</span></button><button className="option-row" onClick={()=>setShowVersions(true)}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'성경 번역본':'ကျမ်းစာဘာသာပြန်'}</strong><small>{lang==='ko'?'읽을 역본과 함께 보기 설정':'ဖတ်မည့်ဘာသာပြန်ကို ရွေးချယ်ရန်'}</small></span><span className="option-chevron">›</span></button></div></section>}
+  </div></div><div className="options-group"><div className="options-group-heading">{lang==='ko'?'앱 언어':'အက်ပ်ဘာသာစကား'}</div><div className="option-language-picker"><button className={lang==='ko'?'active':''} onClick={()=>changeLang('ko')} aria-pressed={lang==='ko'}>한국어</button><button className={lang==='my'?'active':''} onClick={()=>changeLang('my')} aria-pressed={lang==='my'}>မြန်မာ</button></div></div><div className="options-group"><div className="options-group-heading">{lang==='ko'?'읽기 환경':'ဖတ်ရှုမှုအပြင်အဆင်'}</div>{!installed&&<button className="option-row" onClick={()=>{setInstallHelp(false);setShowInstall(true)}}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'앱 설치':'အက်ပ် ထည့်သွင်းရန်'}</strong><small>{lang==='ko'?'홈 화면에 Kyanza 추가':'ပင်မမျက်နှာပြင်တွင် Kyanza ထည့်ရန်'}</small></span><span className="option-chevron">›</span></button>}<button className="option-row" onClick={()=>setDark(!dark)}><span className="option-row-icon">{dark?<Moon size={18}/>:<Sun size={18}/>}</span><span className="option-row-copy"><strong>{lang==='ko'?'화면 테마':'မျက်နှာပြင်ပုံစံ'}</strong><small>{lang==='ko'?'밝게 또는 어둡게':'အလင်း သို့မဟုတ် အမှောင်'}</small></span><span className="option-status">{dark?(lang==='ko'?'다크':'အမှောင်'):(lang==='ko'?'라이트':'အလင်း')}</span></button><button className="option-row" onClick={()=>setShowVersions(true)}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'성경 번역본':'ကျမ်းစာဘာသာပြန်'}</strong><small>{lang==='ko'?'읽을 역본과 함께 보기 설정':'ဖတ်မည့်ဘာသာပြန်ကို ရွေးချယ်ရန်'}</small></span><span className="option-chevron">›</span></button></div></section>}
 <nav className="bottom-nav">{tabIds.map((id,i)=>{const Icon=navIcons[i];return <button key={id} className={tab===id?'nav-item selected':'nav-item'} onClick={()=>setTab(id)}><Icon size={20}/><span>{t.tabs[i]}</span></button>})}</nav>
     {showNavigator&&<div className="overlay navigator-overlay" onClick={()=>setShowNavigator(false)}><div className="navigator-modal" onClick={e=>e.stopPropagation()}><div className="navigator-head"><h2>{lang==='ko'?'성경 위치 선택':'ကျမ်းစာအုပ်၊ အခန်းနှင့် အငယ် ရွေးချယ်ရန်'}</h2><button onClick={()=>setShowNavigator(false)}><X/></button></div><div className="navigator-columns"><section className="navigator-books"><div className="navigator-section-label">{lang==='ko'?'성경':'ကျမ်းစာ'}</div>{books.map(b=><button key={b.code} className={book.code===b.code?'navigator-book selected':'navigator-book'} onClick={()=>{setBook(b);setChapter(1);setNavChapter(1)}}><span>{localBookName(b)}</span><small>{b.en}</small></button>)}</section><section className="navigator-chapters"><div className="navigator-section-label">{lang==='ko'?'장':'အခန်း'}</div>{Array.from({length:book.chapters},(_,i)=>i+1).map(n=><button key={n} className={navChapter===n?'navigator-number selected':'navigator-number'} onClick={()=>setNavChapter(n)}>{n} {lang==='ko'?'장':'အခန်း'}</button>)}</section><section className="navigator-verses"><div className="navigator-section-label">{lang==='ko'?'절':'အငယ်'}</div>{Array.from({length:Math.max(1,...((primaryVersion==='my'?burmeseBook:primaryVersion==='kjv'?kjvBook:primaryVersion==='niv'?nivBook:koreanBook)?.chapters?.[navChapter]||[]).map(v=>Number(String(v.number).split('-').pop())||0))},(_,i)=>i+1).map(n=><button key={n} className={selectedVerse===n?"navigator-number selected":"navigator-number"} onClick={()=>{setChapter(navChapter);setSelectedVerse(n);setShowNavigator(false);setTimeout(()=>document.getElementById('verse-'+n)?.scrollIntoView({behavior:'smooth',block:'start'}),120)}}>{n} {lang==='ko'?'절':'ပိုဒ်'}</button>)}</section></div><div className="navigator-current"><strong>{bookTitle} {navChapter}{lang==='ko'?'장':' အခန်း'}</strong><button onClick={()=>{setChapter(navChapter);setShowNavigator(false)}}>{lang==='ko'?'이 장 열기':'အခန်းဖွင့်ရန်'}</button></div></div></div>}
     {showVersions&&<div className="overlay version-overlay" onClick={()=>setShowVersions(false)}><div className="version-modal" onClick={e=>e.stopPropagation()}><div className="version-modal-head"><h2>{lang==='ko'?'성경 역본 선택':'ကျမ်းစာဘာသာပြန် ရွေးချယ်ရန်'}</h2><button onClick={()=>setShowVersions(false)} aria-label="닫기"><X/></button></div><div className="version-columns"><section className="version-column"><h3>{lang==='ko'?'기본 역본':'အဓိကဘာသာပြန်'}</h3>{[{id:'my',label:'Judson Burmese'},{id:'kjv',label:'King James Version (KJV)'},{id:'niv',label:'New International Version (NIV)'},{id:'ko',label:'개역개정'}].map(v=><button key={v.id} className={primaryVersion===v.id?'version-option chosen':'version-option'} onClick={()=>{setVersion('primary',v.id);setShowVersions(false)}}><span>{v.label}</span>{primaryVersion===v.id&&<Check size={20}/>}</button>)}</section><section className="version-column"><h3>{lang==='ko'?'두 번째 역본':'ဒုတိယဘာသာပြန်'}</h3><button className={!compare?'version-option chosen':'version-option'} onClick={()=>{setCompare(false);localStorage.setItem('bible-compare','false');setShowVersions(false)}}><span>{lang==='ko'?'선택 안 함':'မရွေးချယ်ပါ'}</span>{!compare&&<Check size={20}/>}</button>{[{id:'my',label:'Judson Burmese'},{id:'kjv',label:'King James Version (KJV)'},{id:'niv',label:'New International Version (NIV)'},{id:'ko',label:'개역개정'}].map(v=><button key={v.id} className={compare&&secondaryVersion===v.id?'version-option chosen':'version-option'} onClick={()=>{setVersion('secondary',v.id);setCompare(true);localStorage.setItem('bible-compare','true');setShowVersions(false)}}><span>{v.label}</span>{compare&&secondaryVersion===v.id&&<Check size={20}/>}</button>)}</section></div></div></div>}
@@ -800,5 +837,19 @@ export default function App() {
         </div>
         <div className="navigator-current"><strong>{localBookName(quotePicker.book)} {quotePicker.chapter}{chosenQuoteEntries.length?':'+chosenQuoteEntries.map(v=>v.number).join(', '):lang==='ko'?'장':' အခန်း'}</strong><button type="button" disabled={quoteLoading||!chosenQuoteEntries.length} style={{opacity:(quoteLoading||!chosenQuoteEntries.length)?0.45:1}} onClick={insertQuote}>{lang==='ko'?'구절 삽입':'ကျမ်းပိုဒ် ထည့်ရန်'}</button></div>
       </div>
-    </div>}{originalTarget&&<OriginalLanguageDialog target={originalTarget} lang={lang} onClose={()=>setOriginalTarget(null)}/>}{copyToast&&<div className="copy-toast">{copyToast}</div>}  </main>
+    </div>}{originalTarget&&<OriginalLanguageDialog target={originalTarget} lang={lang} onClose={()=>setOriginalTarget(null)}/>}{showInstall&&!installed&&<div role="presentation" onClick={dismissInstall} style={{position:'fixed',inset:0,zIndex:120,background:'rgba(20,24,30,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
+      <section role="dialog" aria-modal="true" aria-label={lang==='ko'?'앱 설치':'အက်ပ် ထည့်သွင်းရန်'} onClick={e=>e.stopPropagation()} style={{width:'min(100%,420px)',maxHeight:'85dvh',overflowY:'auto',borderRadius:18,background:'var(--surface)',color:'var(--text)',padding:18,display:'grid',gap:12}}>
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><strong>{lang==='ko'?'홈 화면에 Kyanza 설치':'ပင်မမျက်နှာပြင်တွင် Kyanza ထည့်ရန်'}</strong><button type="button" onClick={dismissInstall} aria-label={lang==='ko'?'닫기':'ပိတ်ရန်'} style={{border:0,background:'transparent',color:'var(--text)',padding:5}}><X size={20}/></button></div>
+        <img src="/kyanza-icon.svg" alt="" style={{width:60,height:60,justifySelf:'center'}}/>
+        <p style={{margin:0,fontSize:13,lineHeight:1.7}}>{lang==='ko'?'홈 화면에서 Kyanza 아이콘을 눌러 성경 앱을 바로 열 수 있습니다.':'ပင်မမျက်နှာပြင်ရှိ Kyanza အိုင်ကွန်ကို နှိပ်၍ ကျမ်းစာကို တိုက်ရိုက် ဖွင့်နိုင်ပါသည်။'}</p>
+        {(ios||installHelp)&&<div style={{border:'1px solid var(--line)',borderRadius:10,padding:12,fontSize:13,lineHeight:1.7,background:'var(--surface2)'}}>
+          <strong>{ios?(lang==='ko'?'iPhone / iPad 설치 방법':'iPhone / iPad ထည့်သွင်းနည်း'):(lang==='ko'?'브라우저에서 설치하기':'ဘရောက်ဇာမှ ထည့်သွင်းနည်း')}</strong>
+          <ol style={{paddingLeft:22,margin:'8px 0 0'}}>
+            {(ios?(lang==='ko'?['Safari에서 이 페이지 열기','공유 버튼 누르기','홈 화면에 추가 → 추가 (웹 앱으로 열기 옵션이 있으면 켜기)']:['Safari တွင် ဤစာမျက်နှာကို ဖွင့်ပါ။','Share ခလုတ်ကို နှိပ်ပါ။','Add to Home Screen → Add ကို နှိပ်ပါ။ Open as Web App ရှိပါက ဖွင့်ပါ။']):(lang==='ko'?['Chrome에서 이 페이지 열기','오른쪽 위 메뉴(⋮) 누르기','앱 설치 또는 홈 화면에 추가 선택']:['Chrome တွင် ဤစာမျက်နှာကို ဖွင့်ပါ။','ညာဘက်အပေါ် မီနူး (⋮) ကို နှိပ်ပါ။','Install app သို့မဟုတ် Add to Home screen ကို ရွေးပါ။'])).map(step=><li key={step}>{step}</li>)}
+          </ol>
+        </div>}
+        {!ios&&<button type="button" onClick={requestInstall} style={{minHeight:44,border:0,borderRadius:10,background:'#435d7c',color:'#fff',font:'inherit',fontWeight:700}}>{lang==='ko'?'앱 설치':'အက်ပ် ထည့်သွင်းရန်'}</button>}
+        <button type="button" onClick={dismissInstall} style={{minHeight:42,border:'1px solid var(--line)',borderRadius:10,background:'var(--surface)',color:'var(--text)',font:'inherit'}}>{lang==='ko'?'나중에':'နောက်မှ'}</button>
+      </section>
+    </div>}{copyToast&&<div className="copy-toast">{copyToast}</div>}  </main>
 }
