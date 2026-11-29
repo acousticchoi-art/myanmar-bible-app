@@ -49,6 +49,10 @@ async function getOriginalJson(path,valid){
 }
 const strongsCodes=value=>[...new Set(String(value||'').match(/[HG]\d{1,5}[A-Z]?/g)||[])]
 const baseStrongCode=value=>value.replace(/^([HG])0+(?=\d)/,'$1')
+const originalComparisonEntries=(entries,verse)=>entries.filter(item=>{
+  const [first,last]=String(item.number).split('-').map(Number)
+  return Number.isFinite(first)&&verse>=first&&verse<=(last??first)
+})
 function OriginalLanguageDialog({target,lang,onClose}){
   const ko=lang==='ko'
   const [verse,setVerse]=useState(target.verses[0])
@@ -59,6 +63,8 @@ function OriginalLanguageDialog({target,lang,onClose}){
   const [entry,setEntry]=useState(null)
   const [entryStatus,setEntryStatus]=useState('')
   const [entryAttempt,setEntryAttempt]=useState(0)
+  const analysisScroll=useRef(null)
+  useLayoutEffect(()=>{if(analysisScroll.current)analysisScroll.current.scrollTop=0},[verse,code,entryAttempt])
   useEffect(()=>{
     let active=true
     setData(null);setStatus('loading');setCode('');setEntry(null);setEntryStatus('')
@@ -78,10 +84,22 @@ function OriginalLanguageDialog({target,lang,onClose}){
   },[code,entryAttempt])
   const buttonStyle={border:'1px solid var(--line)',borderRadius:9,background:'var(--surface2)',color:'var(--text)',font:'inherit',padding:'9px 12px',cursor:'pointer'}
   return <div role="presentation" onClick={onClose} style={{position:'fixed',inset:0,zIndex:115,background:'rgba(20,24,30,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:12}}>
-    <div role="dialog" aria-modal="true" aria-label={ko?'원어 분석':'မူရင်းကျမ်းစာ လေ့လာရန်'} onClick={e=>e.stopPropagation()} style={{width:'min(100%,540px)',maxHeight:'88dvh',overflowY:'auto',background:'var(--surface)',color:'var(--text)',borderRadius:18,padding:16,display:'flex',flexDirection:'column',gap:12}}>
-      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><strong>{ko?'원어 분석':'မူရင်းကျမ်းစာ လေ့လာရန်'} · {target.name} {target.chapter}:{verse}</strong><button type="button" onClick={onClose} aria-label={ko?'닫기':'ပိတ်ရန်'} style={{...buttonStyle,padding:5}}><X size={20}/></button></div>
-      {target.verses.length>1&&<label className="version-picker"><span>{ko?'분석할 절':'လေ့လာမည့် ကျမ်းပိုဒ်'}</span><select value={verse} onChange={e=>{setData(null);setCode('');setEntry(null);setVerse(Number(e.target.value))}}>{target.verses.map(v=><option key={v} value={v}>{v} {ko?'절':'ပိုဒ်'}</option>)}</select></label>}
-      <p style={{fontSize:12,lineHeight:1.65,margin:0,color:'var(--muted)'}}>{ko?'번역본과 별도로 원문 단어를 표시합니다. 스트롱 코드를 누르면 사전이 열립니다. 원문과 번역본의 절 번호는 일부 다를 수 있습니다.':'ဘာသာပြန်ကျမ်းစာနှင့် သီးခြား မူရင်းစကားလုံးများကို ပြထားပါသည်။ Strong နံပါတ်ကို နှိပ်၍ အဘိဓာန်ကို ကြည့်ပါ။ အချို့ ကျမ်းပိုဒ်နံပါတ်များ ကွာခြားနိုင်ပါသည်။'}</p>
+    <div role="dialog" aria-modal="true" aria-label={ko?'원어 분석':'မူရင်းကျမ်းစာ လေ့လာရန်'} onClick={e=>e.stopPropagation()} style={{width:'min(100%,620px)',height:'min(88dvh,820px)',maxHeight:'88dvh',minHeight:0,overflow:'hidden',background:'var(--surface)',color:'var(--text)',borderRadius:18,padding:14,display:'flex',flexDirection:'column',gap:10}}>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexShrink:0}}><strong>{ko?'원어 분석':'မူရင်းကျမ်းစာ လေ့လာရန်'} · {target.name} {target.chapter}:{verse}</strong><button type="button" onClick={onClose} aria-label={ko?'닫기':'ပိတ်ရန်'} style={{...buttonStyle,padding:5}}><X size={20}/></button></div>
+      {target.verses.length>1&&<label className="version-picker" style={{flexShrink:0}}><span>{ko?'분석할 절':'လေ့လာမည့် ကျမ်းပိုဒ်'}</span><select value={verse} onChange={e=>{setData(null);setCode('');setEntry(null);setVerse(Number(e.target.value))}}>{target.verses.map(v=><option key={v} value={v}>{v} {ko?'절':'ပိုဒ်'}</option>)}</select></label>}
+      <section aria-label={ko?'성경 번역 본문':'ဘာသာပြန်ကျမ်းပိုဒ်'} style={{flexShrink:0,border:'1px solid var(--line)',borderRadius:12,background:'var(--surface2)',padding:11,maxHeight:'30dvh',overflowY:'auto',overscrollBehavior:'contain'}}>
+        <strong style={{display:'block',fontSize:12,marginBottom:7}}>{ko?'성경 본문 비교':'ဘာသာပြန်ကျမ်းပိုဒ် နှိုင်းယှဉ်ရန်'} · {target.name} {target.chapter}:{verse}</strong>
+        {target.translations.map((translation,i)=>{
+          const entries=originalComparisonEntries(translation.entries,verse)
+          return <div key={translation.version} style={{borderTop:i?'1px solid var(--line)':'none',paddingTop:i?8:0,marginTop:i?8:0}}>
+            <span style={{fontSize:11,fontWeight:700,color:'var(--muted)'}}>{translation.label}</span>
+            {entries.length?entries.map(item=><p key={String(item.number)} style={{fontSize:target.fontSize+'pt',lineHeight:1.75,margin:'4px 0 0',overflowWrap:'anywhere'}}><small style={{color:'var(--muted)',marginRight:6}}>{item.number}</small>{item.text}</p>):<p style={{fontSize:12,color:'var(--muted)',margin:'4px 0 0'}}>{ko?'이 역본의 해당 절을 불러오지 못했습니다.':'ဤဘာသာပြန်ကျမ်းပိုဒ်ကို ဖွင့်၍မရပါ။'}</p>}
+          </div>
+        })}
+      </section>
+      <div ref={analysisScroll} style={{flex:'1 1 0',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',display:'flex',flexDirection:'column',gap:10}}>
+      <strong style={{fontSize:13,flexShrink:0}}>{ko?(target.testament==='OT'?'히브리어·아람어 원문 분석':'헬라어 원문 분석'):'မူရင်းဘာသာစကား လေ့လာရန်'}</strong>
+      <p style={{fontSize:11,lineHeight:1.65,margin:0,color:'var(--muted)'}}>{ko?'위 번역 본문과 원문을 비교해 보세요. 스트롱 코드를 누르면 사전이 열립니다. 원문과 번역본의 절 번호는 일부 다를 수 있으며 단어별 번역 대응을 뜻하지 않습니다.':'အပေါ်ရှိ ဘာသာပြန်ကျမ်းပိုဒ်နှင့် မူရင်းစကားလုံးများကို နှိုင်းယှဉ်ပါ။ Strong နံပါတ်ကို နှိပ်၍ အဘိဓာန်ကို ကြည့်ပါ။ အချို့ ကျမ်းပိုဒ်နံပါတ်များ ကွာခြားနိုင်ပြီး စကားလုံးချင်း တိုက်ရိုက် ကိုက်ညီမှုကို မဆိုလိုပါ။'}</p>
       {status==='loading'&&<p role="status">{ko?'원어 데이터를 불러오는 중…':'မူရင်းကျမ်းစာ ဖွင့်နေသည်…'}</p>}
       {status==='error'&&<div className="sample-notice"><p>{ko?'원어 자료를 불러오지 못했습니다. 인터넷 연결 또는 원문 자료의 제공 여부를 확인해 주세요.':'မူရင်းကျမ်းစာ ဖွင့်၍မရပါ။ အင်တာနက်နှင့် အချက်အလက်ကို စစ်ဆေးပါ။'}</p><button type="button" style={buttonStyle} onClick={()=>setAttempt(n=>n+1)}>{ko?'다시 시도':'ထပ်မံကြိုးစားရန်'}</button></div>}
       {entryStatus&&<div style={{border:'1px solid var(--line)',borderRadius:12,background:'var(--bg)',padding:12,display:'grid',gap:8}}>
@@ -95,6 +113,7 @@ function OriginalLanguageDialog({target,lang,onClose}){
         <span style={{fontSize:13,color:'var(--muted)'}}>{word.translit}</span><span style={{fontSize:14}}>{word.gloss}</span><small style={{fontSize:11,color:'var(--muted)'}}>{ko?'문법':'သဒ္ဒါ'}: {word.morph}</small>
       </div>)}</div>}
       <p style={{fontSize:11,color:'var(--muted)',lineHeight:1.6,margin:0}}>Source: <a href="https://www.STEPBible.org" target="_blank" rel="noreferrer">STEPBible.org</a>, Tyndale House, Cambridge (TAGNT / TAHOT, lexicon). <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. <a href="https://github.com/GabeBrPierce/bible-interlinear" target="_blank" rel="noreferrer">JSON conversion</a>; formatted for Kyanza. {ko?'조회한 자료는 기기에 임시 저장됩니다.':'ကြည့်ရှုထားသော အချက်အလက်များကို စက်တွင် ယာယီသိမ်းထားပါသည်။'}</p>
+      </div>
     </div>
   </div>
 }
@@ -288,7 +307,14 @@ export default function App() {
       const end=Number.isInteger(last)&&last>=first&&last-first<200?last:first
       return Array.from({length:end-first+1},(_,i)=>first+i)
     }))].sort((a,b)=>a-b)
-    if(verses.length)setOriginalTarget({code:book.code,name:bookTitle,chapter,verses})
+    if(verses.length){
+      const translations=[{version:primaryVersion,label:versionNames[primaryVersion],entries:readerBookData?.bookCode===book.code?chapterVerses:[]}]
+      if(compare&&secondaryVersion!==primaryVersion){
+        const secondaryData={my:secondaryBurmeseBook,kjv:secondaryKjvBook,niv:secondaryNivBook,ko:secondaryKoreanBook}[secondaryVersion]
+        translations.push({version:secondaryVersion,label:versionNames[secondaryVersion],entries:secondaryData?.bookCode===book.code?secondaryChapterVerses:[]})
+      }
+      setOriginalTarget({code:book.code,name:bookTitle,chapter,verses,translations,fontSize,testament:books.findIndex(b=>b.code===book.code)<books.findIndex(b=>b.code==='MAT')?'OT':'NT'})
+    }
   }
   const isVerseSelected=(n)=>hasSelectedVerse&&copySelection.includes(String(n))
   const getSecondaryText=(n,i)=>{const [start,end]=String(n).split('-').map(Number);const range=secondaryChapterVerses.find(v=>{const p=String(v.number).split('-').map(Number);return p.length>1&&start>=p[0]&&start<=p[1]});if(range)return start===Number(String(range.number).split('-')[0])?range.text:'';const matched=secondaryChapterVerses.filter(v=>{const [a,bRaw]=String(v.number).split('-').map(Number);const b=bRaw??a;return b>=start&&a<= (end||start)});return matched.length?matched.map(v=>v.text).join(' '):(secondaryVerses[i]||'')}
