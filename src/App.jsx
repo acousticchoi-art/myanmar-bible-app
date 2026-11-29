@@ -128,7 +128,60 @@ const getLastReading = () => {
     return { book: books[0], chapter: 1, verse: 1 }
   }
 }
+const setupNeeded=storage=>{
+  try{
+    return storage.getItem('kyanza-setup-complete')!=='1'&&!storage.getItem('bible-last-reading')&&!['my','ko'].includes(storage.getItem('bible-language'))&&!['my','ko','kjv','niv'].includes(storage.getItem('bible-primary-version'))
+  }catch{return false}
+}
+function FirstLaunchSetup({onStart}){
+  const [language,setLanguage]=useState('my')
+  const [primary,setPrimary]=useState('my')
+  const [secondary,setSecondary]=useState('')
+  const [primaryTouched,setPrimaryTouched]=useState(false)
+  const [error,setError]=useState(false)
+  const ko=language==='ko'
+  const options=[['my','Judson Burmese'],['ko','개역개정'],['kjv','King James Version (KJV)'],['niv','New International Version (NIV)']]
+  const chooseLanguage=value=>{
+    setLanguage(value)
+    if(!primaryTouched){setPrimary(value);if(secondary===value)setSecondary('')}
+  }
+  const choosePrimary=value=>{setPrimaryTouched(true);setPrimary(value);if(secondary===value)setSecondary('')}
+  const buttonStyle=active=>({minHeight:43,width:'100%',border:'1px solid '+(active?'#527caa':'var(--line)'),borderRadius:10,background:active?'#e9f1fb':'var(--surface)',color:active?'#28527f':'var(--text)',font:'inherit',fontWeight:active?700:500,padding:'9px 11px',display:'flex',justifyContent:'space-between',alignItems:'center',gap:6,textAlign:'start'})
+  return <main className="first-launch-setup" lang={language} style={{'--bg':'#fff','--surface':'#fff','--line':'#e5e7eb','--text':'#30343a','--muted':'#7a8492',fontFamily:language==='my'?'Padauk,Inter,system-ui,sans-serif':'Inter,system-ui,sans-serif',color:'var(--text)',position:'fixed',inset:0,zIndex:10000,overflow:'auto',background:'var(--bg)',padding:0}}>
+    <div style={{minHeight:'100dvh',padding:'max(18px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom))',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}>
+      <form onSubmit={event=>{event.preventDefault();try{onStart(language,primary,secondary)}catch{setError(true)}}} style={{width:'min(100%,440px)',display:'grid',gap:14}}>
+        <div style={{display:'grid',justifyItems:'center',gap:5,textAlign:'center'}}>
+          <img src="/kyanza-icon.svg" alt="" style={{width:48,height:48}}/>
+          <strong style={{fontSize:20}}>Kyanza Bible</strong>
+          <h1 style={{fontSize:21,margin:'3px 0'}}>{ko?'성경 앱 시작하기':'ကျမ်းစာအက်ပ် စတင်ရန်'}</h1>
+          <p style={{fontSize:12,color:'var(--muted)',margin:0,lineHeight:1.5}}>{ko?'처음 한 번만 읽기 환경을 설정합니다.':'ပထမဆုံးအကြိမ် ဖတ်ရှုမှုအပြင်အဆင်ကို ရွေးပါ။'}</p>
+        </div>
+        <section style={{display:'grid',gap:7}}>
+          <strong style={{fontSize:14}}>1. {ko?'앱 언어':'အက်ပ်ဘာသာစကား'} · Language</strong>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+            {[['my','မြန်မာ'],['ko','한국어']].map(([id,label])=><button type="button" key={id} aria-pressed={language===id} onClick={()=>chooseLanguage(id)} style={buttonStyle(language===id)}>{label}{language===id&&<Check size={17}/>}</button>)}
+          </div>
+        </section>
+        <section style={{display:'grid',gap:6}}>
+          <strong style={{fontSize:14}}>2. {ko?'기본 성경 번역본':'အဓိကကျမ်းစာဘာသာပြန်'}</strong>
+          {options.map(([id,label])=><button type="button" key={id} aria-pressed={primary===id} onClick={()=>choosePrimary(id)} style={buttonStyle(primary===id)}>{label}{primary===id&&<Check size={17}/>}</button>)}
+        </section>
+        <label style={{display:'grid',gap:7,fontSize:14,fontWeight:700}}>
+          <span>3. {ko?'두 번째 번역본 (선택 사항)':'ဒုတိယဘာသာပြန် (ရွေးချယ်နိုင်သည်)'}</span>
+          <select value={secondary} onChange={e=>setSecondary(e.target.value)} style={{minHeight:44,border:'1px solid var(--line)',borderRadius:10,background:'var(--surface)',color:'var(--text)',padding:'9px 10px',font:'inherit',width:'100%'}}>
+            <option value="">{ko?'선택 안 함':'မရွေးချယ်ပါ'}</option>
+            {options.filter(([id])=>id!==primary).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        {error&&<p role="alert" style={{color:'#b34949',fontSize:12,margin:0}}>{ko?'설정을 저장하지 못했습니다. 다시 시도해 주세요.':'ဆက်တင်များ သိမ်း၍မရပါ။ ထပ်မံကြိုးစားပါ။'}</p>}
+        <button type="submit" style={{minHeight:46,border:0,borderRadius:11,background:'#435d7c',color:'#fff',font:'inherit',fontWeight:700,display:'flex',alignItems:'center',justifyContent:'center',gap:8}}><BookOpen size={18}/>{ko?'성경 읽기 시작':'ကျမ်းစာ စတင်ဖတ်ရန်'}</button>
+        <p style={{margin:0,textAlign:'center',fontSize:11,color:'var(--muted)',lineHeight:1.5}}>{ko?'나중에 설정에서 언제든 변경할 수 있습니다.':'နောက်မှ ဆက်တင်တွင် ပြောင်းလဲနိုင်ပါသည်။'}</p>
+      </form>
+    </div>
+  </main>
+}
 export default function App() {
+  const [showSetup,setShowSetup]=useState(()=>setupNeeded(localStorage))
   const [lang,setLang]=useState(()=>localStorage.getItem('bible-language')==='ko'?'ko':'my')
   const [showBrandSplash,setShowBrandSplash]=useState(()=>{try{return !sessionStorage.getItem('kyanza-splash-seen')}catch{return false}})
   const [burmeseBook,setBurmeseBook]=useState(null), [kjvBook,setKjvBook]=useState(null), [nivBook,setNivBook]=useState(null), [koreanBook,setKoreanBook]=useState(null)
@@ -181,7 +234,7 @@ export default function App() {
     observer?.observe(header)
     window.addEventListener('resize',syncHeaderHeight)
     return()=>{observer?.disconnect();window.removeEventListener('resize',syncHeaderHeight)}
-  },[book,chapter,lang])
+  },[book,chapter,lang,showSetup])
   const readingScroll=useRef(null)
   const readingKey=book.code+':'+chapter+':'+primaryVersion+':'+(compare?secondaryVersion:'single')
   const setTab=(next,resetReading=false)=>{
@@ -276,8 +329,8 @@ export default function App() {
   useEffect(()=>{if(!showBrandSplash)return;const timer=setTimeout(()=>{setShowBrandSplash(false);try{sessionStorage.setItem('kyanza-splash-seen','1')}catch{}},1250);return()=>clearTimeout(timer)},[showBrandSplash])
   useEffect(()=>{setSelectedVerse(1);setHasSelectedVerse(false)},[book,chapter])
   useEffect(()=>{const onScroll=()=>setShowScrollTop(window.scrollY>420);window.addEventListener('scroll',onScroll,{passive:true});onScroll();return()=>window.removeEventListener('scroll',onScroll)},[])
-  useEffect(()=>{let active=true;setBibleLoading(true);setBibleError('');const loader=primaryVersion==='my'?loadBurmeseBook:primaryVersion==='kjv'?loadKJVBook:primaryVersion==='niv'?loadNIVBook:loadKoreanBook;if(loader){loader(book).then(data=>{if(active){if(primaryVersion==='my')setBurmeseBook(data);else if(primaryVersion==='kjv')setKjvBook(data);else if(primaryVersion==='niv')setNivBook(data);else setKoreanBook(data)}}).catch(()=>{if(active)setBibleError('ကျမ်းစာကို ဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ဆေးပါ။')}).finally(()=>{if(active)setBibleLoading(false)})}else{setBibleLoading(false)}return()=>{active=false}},[book,primaryVersion])
-  useEffect(()=>{let active=true;if(compare){(secondaryVersion==='my'?loadBurmeseBook:secondaryVersion==='kjv'?loadKJVBook:secondaryVersion==='niv'?loadNIVBook:loadKoreanBook)(book).then(data=>{if(active){if(secondaryVersion==='my')setSecondaryBurmeseBook(data);else if(secondaryVersion==='kjv')setSecondaryKjvBook(data);else if(secondaryVersion==='niv')setSecondaryNivBook(data);else setSecondaryKoreanBook(data)}}).catch(()=>{});}return()=>{active=false}},[book,secondaryVersion,compare])
+  useEffect(()=>{if(showSetup)return;let active=true;setBibleLoading(true);setBibleError('');const loader=primaryVersion==='my'?loadBurmeseBook:primaryVersion==='kjv'?loadKJVBook:primaryVersion==='niv'?loadNIVBook:loadKoreanBook;if(loader){loader(book).then(data=>{if(active){if(primaryVersion==='my')setBurmeseBook(data);else if(primaryVersion==='kjv')setKjvBook(data);else if(primaryVersion==='niv')setNivBook(data);else setKoreanBook(data)}}).catch(()=>{if(active)setBibleError('ကျမ်းစာကို ဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ဆေးပါ။')}).finally(()=>{if(active)setBibleLoading(false)})}else{setBibleLoading(false)}return()=>{active=false}},[book,primaryVersion,showSetup])
+  useEffect(()=>{if(showSetup)return;let active=true;if(compare){(secondaryVersion==='my'?loadBurmeseBook:secondaryVersion==='kjv'?loadKJVBook:secondaryVersion==='niv'?loadNIVBook:loadKoreanBook)(book).then(data=>{if(active){if(secondaryVersion==='my')setSecondaryBurmeseBook(data);else if(secondaryVersion==='kjv')setSecondaryKjvBook(data);else if(secondaryVersion==='niv')setSecondaryNivBook(data);else setSecondaryKoreanBook(data)}}).catch(()=>{});}return()=>{active=false}},[book,secondaryVersion,compare,showSetup])
   const localBookName=b=>lang==='ko'?b.ko:(burmeseBookNames[b.code]||b.en)
   const bookTitle=localBookName(book)
   const readerBookData=primaryVersion==='my'?burmeseBook:primaryVersion==='kjv'?kjvBook:primaryVersion==='niv'?nivBook:koreanBook
@@ -606,8 +659,8 @@ export default function App() {
     if(Date.now()<readerSwipeClick.current){event.preventDefault();event.stopPropagation();readerSwipeClick.current=0}
   }
   const changeLang=(value)=>{setLang(value);localStorage.setItem('bible-language',value)}
-  useEffect(()=>{localStorage.setItem('bible-last-reading',JSON.stringify({book:book.code,chapter,verse:selectedVerse}))},[book,chapter,selectedVerse])
-  useEffect(()=>{const item={book:book.code,bookName:bookTitle,chapter};setHistory(v=>{const next=[item,...v.filter(x=>x.book!==item.book||x.chapter!==item.chapter)].slice(0,40);localStorage.setItem('bible-history',JSON.stringify(next));return next})},[book,chapter])
+  useEffect(()=>{if(showSetup)return;localStorage.setItem('bible-last-reading',JSON.stringify({book:book.code,chapter,verse:selectedVerse}))},[book,chapter,selectedVerse,showSetup])
+  useEffect(()=>{if(showSetup)return;const item={book:book.code,bookName:bookTitle,chapter};setHistory(v=>{const next=[item,...v.filter(x=>x.book!==item.book||x.chapter!==item.chapter)].slice(0,40);localStorage.setItem('bible-history',JSON.stringify(next));return next})},[book,chapter,showSetup])
   const collectNotes=()=>{
     const validNote=item=>{
       const target=books.find(b=>b.code===item?.book)
@@ -627,6 +680,17 @@ export default function App() {
   }
   const allNotes=tab==='notes'?collectNotes():[]
   const tabIds=['read','notes','saved','history']
+  const finishSetup=(language,primary,secondary)=>{
+    localStorage.setItem('bible-language',language)
+    localStorage.setItem('bible-primary-version',primary)
+    localStorage.setItem('bible-secondary-version',secondary||'niv')
+    localStorage.setItem('bible-compare',String(Boolean(secondary)))
+    localStorage.setItem('kyanza-setup-complete','1')
+    setLang(language);setPrimaryVersion(primary);setSecondaryVersion(secondary||'niv');setCompare(Boolean(secondary))
+    setShowBrandSplash(false);setShowSetup(false)
+    try{sessionStorage.setItem('kyanza-splash-seen','1')}catch{}
+  }
+  if(showSetup)return <FirstLaunchSetup onStart={finishSetup}/>
   return <main className={dark?'app dark':'app'} lang={lang==='ko'?'ko':'my'}>{showBrandSplash&&<div className="kyanza-splash" aria-label="Kyanza Bible"><img src="/kyanza-icon.svg" alt=""/><div className="kyanza-splash-name">Kyanza</div><div className="kyanza-splash-myanmar">ကျမ်းစာ</div><div className="kyanza-splash-tagline">THE WORD OF GOD</div></div>}
     <header ref={headerRef} className="topbar reader-topbar"><div className="topbar-title"><span className="topbar-eyebrow">{lang==='ko'?'성경 읽기':'ကျမ်းစာဖတ်ရှုခြင်း'}</span><button className="scripture-title-button" onClick={()=>{if(showNavigator){setShowNavigator(false)}else{setNavChapter(chapter);setShowNavigator(true)}}} aria-label={lang==='ko'?'목차 및 구절 이동':'ကျမ်းစာအုပ်နှင့် အခန်းရွေးရန်'}>{bookTitle} <span>{chapter} {lang==='ko'?'장':'အခန်း'}</span></button></div><div className="top-actions"><button className="icon-btn" onClick={()=>setShowVersions(true)} aria-label={lang==='ko'?'역본 선택':'ဘာသာပြန်ရွေးချယ်ရန်'}><BookOpen/></button><button className="icon-btn" onClick={()=>setTab('search')} aria-label={t.search}><Search/></button><button className="icon-btn" onClick={()=>setTab('settings')} aria-label={lang==='ko'?'설정':'ဆက်တင်များ'}><span className="more-dots">⋮</span></button></div></header>
     {tab==='read' ? <section className="reader">
