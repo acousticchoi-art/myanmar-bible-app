@@ -480,13 +480,34 @@ export default function App() {
     setNote(before+insertion+after);setQuotePicker(null)
     requestAnimationFrame(()=>{const input=noteInputRef.current;if(input){input.focus();input.setSelectionRange(start+insertion.length,start+insertion.length)}})
   }
+  const [citation,setCitation]=useState(null)
+  const citationDialog=useRef(null)
+  useEffect(()=>{
+    if(citation && !citationDialog.current.open) citationDialog.current.showModal()
+  },[citation])
+  const openCitation=async (target,chapter,numbers,version)=>{
+    const request={title:localBookName(target)+' '+chapter+':'+numbers+' · '+versionNames[version]}
+    setCitation(request)
+    try{
+      const loader={my:loadBurmeseBook,ko:loadKoreanBook,kjv:loadKJVBook,niv:loadNIVBook}[version]
+      const ranges=numbers.split(',').map(part=>part.trim().split('-').map(Number))
+      const data=await loader(target)
+      const entries=(data?.chapters?.[chapter]||[]).filter(entry=>{
+        const [first,last=first]=String(entry.number).split('-').map(Number)
+        return ranges.some(([start,end=start])=>first<=end&&last>=start)
+      })
+      setCitation(current=>current===request?{...request,entries}:current)
+    }catch{
+      setCitation(current=>current===request?{...request,entries:[]}:current)
+    }
+  }
   const renderNoteText=value=>String(value||'').split('\n').map((line,index)=>{
     const match=line.match(/^\[(.+?) (\d+):([\d,\s-]+) · (.+)\]$/)
     const target=match&&books.find(b=>[b.ko,b.en,burmeseBookNames[b.code]].includes(match[1]))
     const version=match&&Object.keys(versionNames).find(id=>versionNames[id]===match[4])
     const targetChapter=match?Number(match[2]):0
     const verse=match?Number.parseInt(match[3],10):0
-    return <span key={index}>{index>0?'\n':''}{target&&version&&targetChapter>0&&targetChapter<=target.chapters&&verse>0?<button type="button" onClick={()=>{setShowNote(false);openSearchResult({book:target,chapter:targetChapter,verse},version)}} style={{border:0,background:'transparent',color:'#377ac5',font:'inherit',fontWeight:700,padding:0,textAlign:'start',textDecoration:'underline'}}>{localBookName(target)} {targetChapter}:{match[3]} · {versionNames[version]}</button>:line}</span>
+    return <span key={index}>{index>0?'\n':''}{target&&version&&targetChapter>0&&targetChapter<=target.chapters&&verse>0?<button type="button" aria-haspopup="dialog" onClick={()=>openCitation(target,targetChapter,match[3],version)} style={{border:0,background:'transparent',color:'#377ac5',font:'inherit',fontWeight:700,padding:0,textAlign:'start',textDecoration:'underline'}}>{localBookName(target)} {targetChapter}:{match[3]} · {versionNames[version]}</button>:line}</span>
   })
   const saveNote=()=>{
     const value=note.trim()
@@ -826,6 +847,20 @@ export default function App() {
         </>}
       </div>
     </div>}
+    <dialog ref={citationDialog} aria-label={citation?.title} onClose={()=>setCitation(null)}
+      onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close()}}
+      style={{width:'min(calc(100% - 32px),440px)',maxHeight:'85dvh',padding:0,border:'1px solid var(--line)',borderRadius:18,background:'var(--surface)',color:'var(--text)',overflowY:'auto',overscrollBehavior:'contain',touchAction:'pan-y'}}>
+      {citation&&<div style={{padding:18}}>
+        <header style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}>
+          <h2 style={{fontSize:16,margin:0}}>{citation.title}</h2>
+          <form method="dialog">
+            <button type="submit" aria-label={lang==='ko'?'닫기':'ပိတ်ရန်'} style={{display:'grid',placeItems:'center',width:44,height:44,border:0,borderRadius:9,background:'var(--surface2)',color:'var(--text)'}}><X size={20}/></button>
+          </form>
+        </header>
+        {citation.entries?.length?citation.entries.map(entry=><p key={entry.number} style={{margin:'10px 0 0',fontSize:fontSize+'pt',lineHeight:1.75}}><strong>{entry.number}</strong> {entry.text}</p>):
+          <p role="status">{citation.entries?(lang==='ko'?'본문을 불러오지 못했습니다.':'ကျမ်းစာ ဖွင့်၍မရပါ။'):(lang==='ko'?'불러오는 중…':'ဖွင့်နေသည်…')}</p>}
+      </div>}
+    </dialog>
     {showNote&&quotePicker&&<div className="overlay navigator-overlay" style={{zIndex:120}} onClick={()=>setQuotePicker(null)}>
       <div className="navigator-modal" role="dialog" aria-modal="true" aria-label={lang==='ko'?'성경 인용':'ကျမ်းပိုဒ် ကိုးကားရန်'} onClick={e=>e.stopPropagation()}>
         <div className="navigator-head"><h2>{lang==='ko'?'성경 인용':'ကျမ်းပိုဒ် ကိုးကားရန်'}</h2><button type="button" onClick={()=>setQuotePicker(null)} aria-label={lang==='ko'?'닫기':'ပိတ်ရန်'}><X/></button></div>
