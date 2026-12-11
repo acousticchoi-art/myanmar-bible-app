@@ -81,7 +81,7 @@ function findItems(list,value) {
       if((item.kr||item.krCandidate)?.[0]===Number(korean[1]))results.push(i)
       return
     }
-    const fields=item.entries?.flat()||[item.title,item.en,item.kr?.[1],item.krAlias,item.krCandidate?.[1]]
+    const fields=item.entries?.flat()||[item.title,...(item.myAliases||[]),item.en,item.kr?.[1],item.krAlias,item.krCandidate?.[1]]
     if(fields.some(field=>{
       if(!field)return false
       const title=normalizeTitle(field)
