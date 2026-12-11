@@ -5,7 +5,7 @@ import './worship.css'
 function translations(ko) {
 const labels = ko ? {
   title: '찬송가·교독문', return: '성경으로', hymns: '찬송가', readings: '교독문',
-  hymnNumber: '찬송가 번호', readingPage: '교독문 쪽수', open: '열기',
+  hymnNumber: '번호 또는 제목', readingPage: '쪽수 또는 성경 본문', open: '열기',
   previous: '이전 이미지', next: '다음 이미지', zoom: '이미지 확대',
 
   unavailable: '목록을 불러오지 못했습니다. 연결을 확인한 뒤 다시 열어 주세요.',
@@ -14,7 +14,7 @@ const labels = ko ? {
   extra: '추가 이미지', page: '페이지', sample: '예: 1',
 } : {
   title: 'ဝတ်ပြုကိုးကွယ်ခြင်း', return: 'ကျမ်းစာသို့', hymns: 'ဓမ္မသီချင်း', readings: 'အပြန်အလှန်ဖတ်ရန်',
-  hymnNumber: 'သီချင်းနံပါတ်', readingPage: 'စာအုပ်စာမျက်နှာ', open: 'ဖွင့်ရန်',
+  hymnNumber: 'နံပါတ် သို့မဟုတ် ခေါင်းစဉ်', readingPage: 'စာမျက်နှာ သို့မဟုတ် ကျမ်းပိုဒ်', open: 'ဖွင့်ရန်',
   previous: 'ရှေ့ပုံ', next: 'နောက်ပုံ', zoom: 'ပုံကို ချဲ့ရန်',
 
   unavailable: 'စာရင်းဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ပြီး ပြန်ဖွင့်ပါ။',
@@ -54,6 +54,50 @@ function Scan({item, label, t, zoom}) {
   return <div className="w-scan"><img src={url} alt={label} style={{width:zoom?'180%':'100%'}} onError={()=>setFailed(true)}/></div>
 }
 
+function normalizeTitle(value) {
+  return String(value).normalize('NFKC').toLowerCase()
+    .replace(/[၀-၉]/g, digit=>String(digit.charCodeAt(0)-0x1040))
+    .replace(/[^\p{L}\p{M}\p{N}]/gu,'')
+}
+
+function findItems(list,value) {
+  const query=normalizeTitle(value)
+  if(!query)return []
+  const native=query.match(/^(\d+)(?:장|쪽)?$/)
+  const korean=query.match(/^(?:한국(?:새)?찬송가|새찬송가|한국|새|kr)(\d+)장?$/)
+  const results=[]
+  list.forEach((item,i)=>{
+    if(item.additional)return
+    if(native){
+      if(item.number===Number(native[1]))results.push(i)
+      return
+    }
+    if(korean){
+      if(item.kr?.[0]===Number(korean[1]))results.push(i)
+      return
+    }
+    const fields=item.entries?.flat()||[item.title,item.en,item.kr?.[1]]
+    if(fields.some(field=>{
+      if(!field)return false
+      const title=normalizeTitle(field)
+      if(/\d$/.test(query))return title.replace(/[편장]$/,'')===query
+      return title.includes(query)
+    }))results.push(i)
+  })
+  return results
+}
+
+function Titles({item,ko}) {
+  if(item.entries)return <span className="w-caption">{item.entries.map(([my,kr,en])=>
+    <span key={en}>{ko?kr:my}</span>
+  )}</span>
+  return <span className="w-caption">
+    <span lang="my">{item.title}</span>
+    {item.en&&<small lang="en">{item.en}</small>}
+    {item.kr&&<span className="w-korean" lang="ko">새찬송가 {item.kr[0]}장 · {item.kr[1]}</span>}
+  </span>
+}
+
 export default function Worship({lang,onReturn}) {
   const ko=lang==='ko'
   const t=translations(ko)
@@ -69,6 +113,8 @@ export default function Worship({lang,onReturn}) {
   const current=list[index]
   const hymns=section==='hymns'
   const prompt=hymns?t.hymnNumber:t.readingPage
+  const searching=!!value.trim()
+  const results=searching?findItems(list,value):[]
   const label=current && ((hymns?t.hymns:t.readings)+' '+format.format(current.number)+(ko?(hymns?'장':'쪽'):'')+(current.additional?' · '+t.extra:''))
   useEffect(()=>{
     const controller=new AbortController()
@@ -80,17 +126,15 @@ export default function Worship({lang,onReturn}) {
   function choose(i){
     setIndex(i)
     setZoom(false)
-    setValue(list[i]?format.format(list[i].number):'')
+    if(i<0)setValue('')
     window.scrollTo({top:0,behavior:'instant'})
   }
   function submit(event){
     event.preventDefault()
-    const digits=value.trim().replace(/[၀-၉]/g,d=>String(d.charCodeAt(0)-0x1040))
-    const i=/^[0-9]+$/.test(digits)?list.findIndex(item=>item.number===Number(digits)):-1
-    if(i<0){setIndex(-2);return}
     event.currentTarget.querySelector('input').blur()
-    if(i===index)retryImage(n=>n+1)
-    choose(i)
+    if(results.length!==1){setIndex(-1);return}
+    if(results[0]===index)retryImage(n=>n+1)
+    choose(results[0])
   }
   return <section className="reader worship">
     <div className="menu-page-heading">
@@ -101,8 +145,8 @@ export default function Worship({lang,onReturn}) {
       <button key={key} aria-pressed={section===key} onClick={()=>{if(key!==section){setSection(key);choose(-1)}}}>{t[key]}</button>
     )}</div>
     <form onSubmit={submit} className="w-find">
-      <label><Search size={18}/><input inputMode="numeric" maxLength={4} autoComplete="off" aria-label={prompt} placeholder={prompt} value={value} onChange={e=>setValue(e.target.value)}/></label>
-      <button disabled={!list.length||!value.trim()}>{t.open}</button>
+      <label><Search size={18}/><input type="search" enterKeyHint="search" maxLength={128} autoComplete="off" aria-label={prompt} placeholder={prompt} value={value} onChange={e=>{setValue(e.target.value);setIndex(-1)}}/></label>
+      <button disabled={!list.length||!value.trim()}>{results.length===1?t.open:ko?'검색':'ရှာရန်'}</button>
     </form>
     {catalog===null?<p role="status">{t.loading}</p>:catalog===false?<div role="alert">{t.unavailable} <button className="menu-return-button" onClick={()=>{setCatalog(null);retry(n=>n+1)}}>{ko?'다시 시도':'ထပ်ကြိုးစားရန်'}</button></div>:current?
       <>
@@ -113,9 +157,20 @@ export default function Worship({lang,onReturn}) {
           <button aria-label={t.next} disabled={index===list.length-1} onClick={()=>choose(index+1)}><ChevronRight size={20}/></button>
           <button aria-label={t.zoom} aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?<ZoomOut size={19}/>:<ZoomIn size={19}/>}</button>
         </div>
+        <div className="w-summary"><Titles item={current} ko={ko}/>
+          {searching&&<button type="button" onClick={()=>setIndex(-1)}>{ko?'검색 결과로':'ရှာဖွေမှုရလဒ်များ'}</button>}
+        </div>
         <Scan key={current.url+imageAttempt} item={current} label={label} zoom={zoom} t={t}/>
-      </>:<>
-        {index===-2&&<p role="alert">{t.noNumber}</p>}
+      </>:searching?<div className="w-results">
+        <p role="status">{results.length?(ko?'검색 결과 '+results.length+'건':'ရလဒ် '+format.format(results.length)):(ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။')}</p>
+        {results.map(i=><button key={list[i].url} onClick={()=>choose(i)}>
+          <b>{format.format(list[i].number)}{ko?(hymns?'장':'쪽'):''}</b>
+          <Titles item={list[i]} ko={ko}/><ChevronRight size={16}/>
+        </button>)}
+      </div>:<>
+        <p className="w-hint">{hymns
+          ? (ko?'미얀마어·영어·한국어 제목 또는 새찬송가 번호로 검색하세요. 예) 새찬송가 305장':'မြန်မာ၊ အင်္ဂလိပ်၊ ကိုရီးယား ခေါင်းစဉ်ဖြင့် ရှာနိုင်သည်။')
+          : (ko?'예) 시편 23편, 요한복음, 성탄절':'ဥပမာ ဆာလံကျမ်း ၂၃၊ ရှင်ယောဟန်၊ Christmas')}</p>
         <div className="w-grid" aria-label={prompt}>{list.map((item,i)=>item.additional?null:
           <button key={item.url} onClick={()=>choose(i)}>{format.format(item.number)}</button>
         )}</div>
