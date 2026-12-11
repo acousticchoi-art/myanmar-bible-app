@@ -1,0 +1,30 @@
+.worship { --ink:#445e7c; --active:#52677f; color:var(--text) }
+.dark .worship { --ink:#c6d9ee; --active:#496584 }
+.worship .menu-page-heading { padding-bottom:8px; align-items:center }
+.worship .menu-page-heading h1 { line-height:1.55; overflow-wrap:anywhere }
+.worship button { font-family:inherit; cursor:pointer }
+.worship button:disabled { opacity:.45; cursor:default }
+.w-switch,.w-find,.w-tools,.w-find label { display:flex; align-items:center; gap:8px }
+.w-switch { padding:4px; border-radius:14px; background:var(--surface2); gap:3px }
+.w-switch button,.w-grid button,.w-tools button,.w-find button {
+  display:flex; align-items:center; justify-content:center; border:0; border-radius:11px;
+  font-size:14px; font-weight:600; color:var(--ink); background:transparent; min-height:44px;
+}
+.w-switch button { flex:1; padding:5px 3px; color:var(--muted); font-size:13px; line-height:1.7 }
+.w-switch button[aria-pressed=true] { background:var(--surface); color:var(--ink); box-shadow:0 1px 5px #14223914 }
+.w-find { margin:14px 0 18px }
+.w-find label { flex:1; min-width:0; border:1px solid var(--line); padding:0 12px; border-radius:13px; color:var(--muted); background:var(--surface) }
+.w-find label:focus-within { border-color:var(--ink) }
+.w-find input { background:transparent; border:0; outline:0; color:var(--text); min-width:0; width:100%; height:44px; padding:0; font:inherit; font-size:16px }
+.w-find input::placeholder { font-size:14px; color:var(--muted) }
+.w-find button { background:var(--active); color:white; min-width:68px; height:46px; padding:0 14px }
+.w-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(46px,1fr)); gap:8px }
+.w-grid button,.w-tools button { background:var(--surface); border:1px solid var(--line); font-variant-numeric:tabular-nums }
+.w-grid button:active,.w-tools button:active,.w-tools button[aria-pressed=true] { color:white; background:var(--active) }
+.w-tools { justify-content:space-between; gap:4px; margin:0 0 12px }
+.w-tools strong { flex:1; text-align:center; font-size:14px; line-height:1.7; overflow-wrap:anywhere }
+.w-tools button { width:42px; padding:0 }
+.w-scan { overflow:auto; border-radius:12px; border:1px solid var(--line); background:white }
+.w-scan img { display:block; max-width:none; height:auto }
+.worship p { color:var(--muted); font-size:14px }
+@media(max-width:370px){.w-tools button{width:37px}.w-tools strong{font-size:12px}.w-switch button{font-size:12px}}
