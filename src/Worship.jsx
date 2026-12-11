@@ -109,12 +109,15 @@ export default function Worship({lang,onReturn}) {
   const [attempt,retry]=useState(0)
   const [imageAttempt,retryImage]=useState(0)
   const format=new Intl.NumberFormat(lang,{useGrouping:false})
-  const list=catalog?.[section]||[]
+  const [matchedOnly,setMatchedOnly]=useState(false)
+  const matched=section==='hymns' && matchedOnly
+  const source=catalog?.[section]||[]
+  const list=matched ? source.filter(item=>item.kr).sort((a,b)=>a.kr[0]-b.kr[0]||a.number-b.number) : source
   const current=list[index]
   const hymns=section==='hymns'
   const prompt=hymns?t.hymnNumber:t.readingPage
   const searching=!!value.trim()
-  const results=searching?findItems(list,value):[]
+  const results=searching?findItems(list,value):matched?list.flatMap((item,i)=>item.additional?[]:[i]):[]
   const label=current && ((hymns?t.hymns:t.readings)+' '+format.format(current.number)+(ko?(hymns?'장':'쪽'):'')+(current.additional?' · '+t.extra:''))
   useEffect(()=>{
     const controller=new AbortController()
@@ -144,6 +147,12 @@ export default function Worship({lang,onReturn}) {
     <div className="w-switch">{['hymns','readings'].map(key=>
       <button key={key} aria-pressed={section===key} onClick={()=>{if(key!==section){setSection(key);choose(-1)}}}>{t[key]}</button>
     )}</div>
+    {hymns&&<div className="w-filter" role="group" aria-label={ko?'찬송가 목록':'သီချင်းစာရင်း'}>
+      {[false,true].map(only=><button key={String(only)} type="button" aria-pressed={matched===only}
+        onClick={()=>{if(matched!==only){setMatchedOnly(only);choose(-1)}}}>
+        {only?(ko?'한국 찬송가 매칭':'ကိုရီးယားသီချင်းနှင့် တူသောအပုဒ်များ'):(ko?'전체':'အားလုံး')}
+      </button>)}
+    </div>}
     <form onSubmit={submit} className="w-find">
       <label><Search size={18}/><input type="search" enterKeyHint="search" maxLength={128} autoComplete="off" aria-label={prompt} placeholder={prompt} value={value} onChange={e=>{setValue(e.target.value);setIndex(-1)}}/></label>
       <button disabled={!list.length||!value.trim()}>{results.length===1?t.open:ko?'검색':'ရှာရန်'}</button>
@@ -161,10 +170,11 @@ export default function Worship({lang,onReturn}) {
           {searching&&<button type="button" onClick={()=>setIndex(-1)}>{ko?'검색 결과로':'ရှာဖွေမှုရလဒ်များ'}</button>}
         </div>
         <Scan key={current.url+imageAttempt} item={current} label={label} zoom={zoom} t={t}/>
-      </>:searching?<div className="w-results">
-        <p role="status">{results.length?(ko?'검색 결과 '+results.length+'건':'ရလဒ် '+format.format(results.length)):(ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။')}</p>
+      </>:(searching||matched)?<div className="w-results">
+        {matched&&!searching&&<p className="w-hint">{ko?'한국 새찬송가 순 · 숫자만 입력하면 미얀마 번호로 검색합니다. 한국 번호는 ‘새305’처럼 입력하세요.':'ကိုရီးယားနံပါတ်စဉ်အတိုင်း ဖော်ပြထားသည်။ မြန်မာနံပါတ်ဖြင့် ရှာရန် ၄၇၅၊ ကိုရီးယားနံပါတ်ဖြင့် ရှာရန် KR305 ဟု ရိုက်ပါ။'}</p>}
+        <p role="status">{matched&&!searching?(ko?'총 '+results.length+'곡':format.format(results.length)+' ပုဒ်'):results.length?(ko?'검색 결과 '+results.length+'건':'ရလဒ် '+format.format(results.length)):(ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။')}</p>
         {results.map(i=><button key={list[i].url} onClick={()=>choose(i)}>
-          <b>{format.format(list[i].number)}{ko?(hymns?'장':'쪽'):''}</b>
+          <b>{matched&&<small>{ko?'미얀마':'မြန်မာ'}<br/></small>}{format.format(list[i].number)}{ko?(hymns?'장':'쪽'):''}</b>
           <Titles item={list[i]} ko={ko}/><ChevronRight size={16}/>
         </button>)}
       </div>:<>

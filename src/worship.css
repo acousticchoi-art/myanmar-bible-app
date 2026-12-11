@@ -38,3 +38,9 @@
 .w-korean { color:var(--ink); font-size:13px; margin-top:3px }
 .w-summary { text-align:center; margin:0 0 12px }
 .w-summary button { color:var(--ink); background:var(--surface2); padding:6px 12px; margin-top:6px; border-radius:10px; border:0; line-height:1.8 }
+
+.w-filter { display:flex; gap:18px; margin-top:10px; border-bottom:1px solid var(--line) }
+.w-filter button { color:var(--muted); background:transparent; border:0; border-bottom:2px solid transparent; padding:6px 2px; min-height:42px; font-size:14px; line-height:1.8 }
+.w-filter button:first-child { flex-shrink:0 }
+.w-filter button[aria-pressed=true] { color:var(--ink); font-weight:700; border-color:currentColor }
+.w-results b small { font-size:11px; line-height:1.8 }
