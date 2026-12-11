@@ -1,5 +1,5 @@
 // Offline app-shell cache. A completed installation contains index.html plus its JS/CSS bundles.
-const SHELL = 'kyanza-shell-v3';
+const SHELL = 'kyanza-shell-v4';
 const RUNTIME = 'kyanza-static-v1';
 const OFFLINE_ICONS = ['/manifest.webmanifest', '/kyanza-icon.svg', '/kyanza-home-icon.png'];
 
@@ -49,6 +49,10 @@ self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET')return;
   const url=new URL(event.request.url);
   if(url.origin===self.location.origin){
+    if(url.pathname==='/worship'||url.pathname.startsWith('/worship/')){
+      event.respondWith(fetch(event.request,{cache:'no-store'}));
+      return;
+    }
     if(url.pathname==='/manifest.webmanifest'){
       event.respondWith((async()=>{
         try{
