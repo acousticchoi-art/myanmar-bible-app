@@ -65,6 +65,7 @@ function findItems(list,value) {
   if(!query)return []
   const native=query.match(/^(\d+)(?:장|쪽)?$/)
   const korean=query.match(/^(?:한국(?:새)?찬송가|새찬송가|한국|새|kr)(\d+)장?$/)
+  const legacy=query.match(/^(?:통일찬송가|통일|통|구찬송가|구|old)(\d+)장?$/)
   const results=[]
   list.forEach((item,i)=>{
     if(item.additional)return
@@ -72,11 +73,15 @@ function findItems(list,value) {
       if(item.number===Number(native[1]))results.push(i)
       return
     }
-    if(korean){
-      if(item.kr?.[0]===Number(korean[1]))results.push(i)
+    if(legacy){
+      if(item.krOld===Number(legacy[1]))results.push(i)
       return
     }
-    const fields=item.entries?.flat()||[item.title,item.en,item.kr?.[1]]
+    if(korean){
+      if((item.kr||item.krCandidate)?.[0]===Number(korean[1]))results.push(i)
+      return
+    }
+    const fields=item.entries?.flat()||[item.title,item.en,item.kr?.[1],item.krAlias,item.krCandidate?.[1]]
     if(fields.some(field=>{
       if(!field)return false
       const title=normalizeTitle(field)
@@ -94,7 +99,8 @@ function Titles({item,ko}) {
   return <span className="w-caption">
     <span lang="my">{item.title}</span>
     {item.en&&<small lang="en">{item.en}</small>}
-    {item.kr&&<span className="w-korean" lang="ko">새찬송가 {item.kr[0]}장 · {item.kr[1]}</span>}
+    {item.kr&&<span className="w-korean" lang="ko">새찬송가 {item.kr[0]}장 · {item.kr[1]}{item.krOld&&<small style={{display:"block"}}>{ko?"악보 필기 기준":"လက်ရေးမှတ်ချက်အရ"} · 통일찬송가 {item.krOld}장{item.krAlias&&" · "+item.krAlias}</small>}</span>}
+    {item.krCandidate&&<small>{ko?'영문 제목 기준 후보':'အင်္ဂလိပ်ခေါင်းစဉ်အရ ဖြစ်နိုင်သောသီချင်း'} · <span lang="ko">새찬송가 {item.krCandidate[0]}장 · {item.krCandidate[1]}</span></small>}
   </span>
 }
 
@@ -110,9 +116,11 @@ export default function Worship({lang,onReturn}) {
   const [imageAttempt,retryImage]=useState(0)
   const format=new Intl.NumberFormat(lang,{useGrouping:false})
   const [matchedOnly,setMatchedOnly]=useState(false)
+  const [candidates,setCandidates]=useState(false)
   const matched=section==='hymns' && matchedOnly
   const source=catalog?.[section]||[]
-  const list=matched ? source.filter(item=>item.kr).sort((a,b)=>a.kr[0]-b.kr[0]||a.number-b.number) : source
+  const field=candidates?'krCandidate':'kr'
+  const list=matched ? source.filter(item=>item[field]).sort((a,b)=>a[field][0]-b[field][0]||a.number-b.number) : source
   const current=list[index]
   const hymns=section==='hymns'
   const prompt=hymns?t.hymnNumber:t.readingPage
@@ -149,10 +157,14 @@ export default function Worship({lang,onReturn}) {
     )}</div>
     {hymns&&<div className="w-filter" role="group" aria-label={ko?'찬송가 목록':'သီချင်းစာရင်း'}>
       {[false,true].map(only=><button key={String(only)} type="button" aria-pressed={matched===only}
-        onClick={()=>{if(matched!==only){setMatchedOnly(only);choose(-1)}}}>
+        onClick={()=>{if(matched!==only){setMatchedOnly(only);setCandidates(false);choose(-1)}}}>
         {only?(ko?'한국 찬송가 매칭':'ကိုရီးယားသီချင်းနှင့် တူသောအပုဒ်များ'):(ko?'전체':'အားလုံး')}
       </button>)}
     </div>}
+    {matched&&!current&&<label className="w-hint" style={{display:'flex',alignItems:'center',gap:8,margin:'12px 0 0'}}>
+      <input type="checkbox" checked={candidates} onChange={e=>{setCandidates(e.target.checked);choose(-1)}}/>
+      {ko?'영문 제목으로 추정한 후보만 보기':'အင်္ဂလိပ်ခေါင်းစဉ်ဖြင့် ခန့်မှန်းထားသော သီချင်းများသာ ပြရန်'}
+    </label>}
     <form onSubmit={submit} className="w-find">
       <label><Search size={18}/><input type="search" enterKeyHint="search" maxLength={128} autoComplete="off" aria-label={prompt} placeholder={prompt} value={value} onChange={e=>{setValue(e.target.value);setIndex(-1)}}/></label>
       <button disabled={!list.length||!value.trim()}>{results.length===1?t.open:ko?'검색':'ရှာရန်'}</button>
@@ -171,7 +183,7 @@ export default function Worship({lang,onReturn}) {
         </div>
         <Scan key={current.url+imageAttempt} item={current} label={label} zoom={zoom} t={t}/>
       </>:(searching||matched)?<div className="w-results">
-        {matched&&!searching&&<p className="w-hint">{ko?'한국 새찬송가 순 · 숫자만 입력하면 미얀마 번호로 검색합니다. 한국 번호는 ‘새305’처럼 입력하세요.':'ကိုရီးယားနံပါတ်စဉ်အတိုင်း ဖော်ပြထားသည်။ မြန်မာနံပါတ်ဖြင့် ရှာရန် ၄၇၅၊ ကိုရီးယားနံပါတ်ဖြင့် ရှာရန် KR305 ဟု ရိုက်ပါ။'}</p>}
+        {matched&&!searching&&<p className="w-hint">{ko?(candidates?'영문 제목이 비슷한 곡입니다. 곡조가 다를 수 있습니다.':'악보의 한글 필기 기준입니다. 검색 예시 475 · 새305 · 통405'):(candidates?'သံစဉ် ကွဲနိုင်ပါသည်။':'လက်ရေးမှတ်ချက်အရ စီထားသည်။ ၄၇၅ · KR305 · OLD405')}</p>}
         <p role="status">{matched&&!searching?(ko?'총 '+results.length+'곡':format.format(results.length)+' ပုဒ်'):results.length?(ko?'검색 결과 '+results.length+'건':'ရလဒ် '+format.format(results.length)):(ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။')}</p>
         {results.map(i=><button key={list[i].url} onClick={()=>choose(i)}>
           <b>{matched&&<small>{ko?'미얀마':'မြန်မာ'}<br/></small>}{format.format(list[i].number)}{ko?(hymns?'장':'쪽'):''}</b>
@@ -179,7 +191,7 @@ export default function Worship({lang,onReturn}) {
         </button>)}
       </div>:<>
         <p className="w-hint">{hymns
-          ? (ko?'미얀마어·영어·한국어 제목 또는 새찬송가 번호로 검색하세요. 예) 새찬송가 305장':'မြန်မာ၊ အင်္ဂလိပ်၊ ကိုရီးယား ခေါင်းစဉ်ဖြင့် ရှာနိုင်သည်။')
+          ? (ko?'미얀마어·영어·한국어 제목 또는 새찬송가 번호로 검색하세요. 예) 새305, 통405':'မြန်မာ၊ အင်္ဂလိပ်၊ ကိုရီးယား ခေါင်းစဉ်ဖြင့် ရှာနိုင်သည်။')
           : (ko?'예) 시편 23편, 요한복음, 성탄절':'ဥပမာ ဆာလံကျမ်း ၂၃၊ ရှင်ယောဟန်၊ Christmas')}</p>
         <div className="w-grid" aria-label={prompt}>{list.map((item,i)=>item.additional?null:
           <button key={item.url} onClick={()=>choose(i)}>{format.format(item.number)}</button>
