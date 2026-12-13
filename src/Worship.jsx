@@ -4,7 +4,7 @@ import './worship.css'
 
 function translations(ko) {
 const labels = ko ? {
-  title: '찬송가·교독문', return: '성경으로', hymns: '찬송가', readings: '교독문',
+  title: '찬송가·교독문', return: '성경으로', hymns: '미얀마 찬송가', korean: '한국 찬송가', readings: '교독문',
   hymnNumber: '번호 또는 제목', readingPage: '쪽수 또는 성경 본문', open: '열기',
   previous: '이전 이미지', next: '다음 이미지', zoom: '이미지 확대',
 
@@ -13,7 +13,7 @@ const labels = ko ? {
   imageError: '이미지를 열지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.',
   extra: '추가 이미지', page: '페이지', sample: '예: 1',
 } : {
-  title: 'ဝတ်ပြုကိုးကွယ်ခြင်း', return: 'ကျမ်းစာသို့', hymns: 'ဓမ္မသီချင်း', readings: 'အပြန်အလှန်ဖတ်ရန်',
+  title: 'ဝတ်ပြုကိုးကွယ်ခြင်း', return: 'ကျမ်းစာသို့', hymns: 'မြန်မာဓမ္မသီချင်း', korean: 'ကိုရီးယားဓမ္မသီချင်း', readings: 'အပြန်အလှန်ဖတ်ရန်',
   hymnNumber: 'နံပါတ် သို့မဟုတ် ခေါင်းစဉ်', readingPage: 'စာမျက်နှာ သို့မဟုတ် ကျမ်းပိုဒ်', open: 'ဖွင့်ရန်',
   previous: 'ရှေ့ပုံ', next: 'နောက်ပုံ', zoom: 'ပုံကို ချဲ့ရန်',
 
@@ -60,7 +60,7 @@ function normalizeTitle(value) {
     .replace(/[^\p{L}\p{M}\p{N}]/gu,'')
 }
 
-function findItems(list,value) {
+function findItems(list,value,koreanCatalog=false) {
   const query=normalizeTitle(value)
   if(!query)return []
   const native=query.match(/^(\d+)(?:장|쪽)?$/)
@@ -74,11 +74,11 @@ function findItems(list,value) {
       return
     }
     if(legacy){
-      if(item.krOld===Number(legacy[1]))results.push(i)
+      if((koreanCatalog?item.old:item.krOld)===Number(legacy[1]))results.push(i)
       return
     }
     if(korean){
-      if((item.kr||item.krCandidate)?.[0]===Number(korean[1]))results.push(i)
+      if((koreanCatalog?item.number:(item.kr||item.krCandidate)?.[0])===Number(korean[1]))results.push(i)
       return
     }
     const fields=item.entries?.flat()||[item.title,...(item.myAliases||[]),item.en,item.kr?.[1],item.krAlias,item.krCandidate?.[1]]
@@ -104,6 +104,25 @@ function Titles({item,ko}) {
   </span>
 }
 
+function KoreanTitle({item}) {
+  return <span className="w-caption" lang="ko">
+    <span>{item.title}</span>
+    {item.old&&<small>통일찬송가 {item.old}장</small>}
+  </span>
+}
+
+function KoreanLinks({item,hymns,onOpen,ko,format}) {
+  const matches=hymns.flatMap((hymn,i)=>!hymn.additional&&hymn.kr?.[0]===item.number?[{hymn,i}]:[])
+  return <div className="w-korean-links">
+    <a className="menu-return-button" href="https://www.hymnkorea.org/105" target="_blank" rel="noopener noreferrer">
+      {ko?'한국찬송가공회 찬송가 듣기':'ကိုရီးယားဓမ္မသီချင်း နားထောင်ရန်'}<ChevronRight size={16}/>
+    </a>
+    {matches.map(({hymn,i})=><button key={hymn.url} type="button" className="menu-return-button" onClick={()=>onOpen(i)}>
+      {ko?'미얀마 악보':'မြန်မာဓမ္မသီချင်း'} {format.format(hymn.number)}{ko?'장':''}<ChevronRight size={16}/>
+    </button>)}
+  </div>
+}
+
 export default function Worship({lang,onReturn}) {
   const ko=lang==='ko'
   const t=translations(ko)
@@ -123,10 +142,11 @@ export default function Worship({lang,onReturn}) {
   const list=matched ? source.filter(item=>item[field]).sort((a,b)=>a[field][0]-b[field][0]||a.number-b.number) : source
   const current=list[index]
   const hymns=section==='hymns'
-  const prompt=hymns?t.hymnNumber:t.readingPage
+  const koreanCatalog=section==='korean'
+  const prompt=hymns||koreanCatalog?t.hymnNumber:t.readingPage
   const searching=!!value.trim()
-  const results=searching?findItems(list,value):matched?list.flatMap((item,i)=>item.additional?[]:[i]):[]
-  const label=current && ((hymns?t.hymns:t.readings)+' '+format.format(current.number)+(ko?(hymns?'장':'쪽'):'')+(current.additional?' · '+t.extra:''))
+  const results=searching?findItems(list,value,koreanCatalog):(matched||koreanCatalog)?list.flatMap((item,i)=>item.additional?[]:[i]):[]
+  const label=current && (t[section]+' '+format.format(current.number)+(ko?(hymns||koreanCatalog?'장':'쪽'):'')+(current.additional?' · '+t.extra:''))
   useEffect(()=>{
     const controller=new AbortController()
     load('catalog.json',controller.signal).then(res=>res.json()).then(data=>{
@@ -140,6 +160,14 @@ export default function Worship({lang,onReturn}) {
     if(i<0)setValue('')
     window.scrollTo({top:0,behavior:'instant'})
   }
+  function openMyanmar(i) {
+    setMatchedOnly(false)
+    setCandidates(false)
+    setSection('hymns')
+    setValue('')
+    choose(i)
+  }
+
   function submit(event){
     event.preventDefault()
     event.currentTarget.querySelector('input').blur()
@@ -152,7 +180,7 @@ export default function Worship({lang,onReturn}) {
       <div><span className="menu-eyebrow">{ko?'예배':'ဝတ်ပြုကိုးကွယ်ခြင်း'}</span><h1>{t[section]}</h1></div>
       <button className="menu-return-button" onClick={onReturn}><BookOpen size={17}/>{t.return}</button>
     </div>
-    <div className="w-switch">{['hymns','readings'].map(key=>
+    <div className="w-switch">{['hymns','korean','readings'].map(key=>
       <button key={key} aria-pressed={section===key} onClick={()=>{if(key!==section){setSection(key);choose(-1)}}}>{t[key]}</button>
     )}</div>
     {hymns&&<div className="w-filter" role="group" aria-label={ko?'찬송가 목록':'သီချင်းစာရင်း'}>
@@ -173,21 +201,22 @@ export default function Worship({lang,onReturn}) {
       <>
         <div className="w-tools">
           <button aria-label={ko?'번호 목록':'စာရင်း'} onClick={()=>choose(-1)}><Grid2X2 size={18}/></button>
-          <button aria-label={t.previous} disabled={!index} onClick={()=>choose(index-1)}><ChevronLeft size={20}/></button>
+          <button aria-label={koreanCatalog?(ko?'이전 곡':'ရှေ့သီချင်း'):t.previous} disabled={!index} onClick={()=>choose(index-1)}><ChevronLeft size={20}/></button>
           <strong aria-live="polite">{label}</strong>
-          <button aria-label={t.next} disabled={index===list.length-1} onClick={()=>choose(index+1)}><ChevronRight size={20}/></button>
-          <button aria-label={t.zoom} aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?<ZoomOut size={19}/>:<ZoomIn size={19}/>}</button>
+          <button aria-label={koreanCatalog?(ko?'다음 곡':'နောက်သီချင်း'):t.next} disabled={index===list.length-1} onClick={()=>choose(index+1)}><ChevronRight size={20}/></button>
+          {!koreanCatalog&&<button aria-label={t.zoom} aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?<ZoomOut size={19}/>:<ZoomIn size={19}/>}</button>}
         </div>
-        <div className="w-summary"><Titles item={current} ko={ko}/>
+        <div className="w-summary">{koreanCatalog?<KoreanTitle item={current}/>:<Titles item={current} ko={ko}/>}
           {searching&&<button type="button" onClick={()=>setIndex(-1)}>{ko?'검색 결과로':'ရှာဖွေမှုရလဒ်များ'}</button>}
         </div>
-        <Scan key={current.url+imageAttempt} item={current} label={label} zoom={zoom} t={t}/>
-      </>:(searching||matched)?<div className="w-results">
+        {koreanCatalog?<KoreanLinks item={current} hymns={catalog.hymns} onOpen={openMyanmar} ko={ko} format={format}/>:<Scan key={current.url+imageAttempt} item={current} label={label} zoom={zoom} t={t}/>}
+      </>:(searching||matched||koreanCatalog)?<div className="w-results">
         {matched&&!searching&&<p className="w-hint">{ko?(candidates?'영문 제목이 비슷한 곡입니다. 곡조가 다를 수 있습니다.':'악보의 한글 필기 기준입니다. 검색 예시 475 · 새305 · 통405'):(candidates?'သံစဉ် ကွဲနိုင်ပါသည်။':'လက်ရေးမှတ်ချက်အရ စီထားသည်။ ၄၇၅ · KR305 · OLD405')}</p>}
-        <p role="status">{matched&&!searching?(ko?'총 '+results.length+'곡':format.format(results.length)+' ပုဒ်'):results.length?(ko?'검색 결과 '+results.length+'건':'ရလဒ် '+format.format(results.length)):(ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။')}</p>
-        {results.map(i=><button key={list[i].url} onClick={()=>choose(i)}>
-          <b>{matched&&<small>{ko?'미얀마':'မြန်မာ'}<br/></small>}{format.format(list[i].number)}{ko?(hymns?'장':'쪽'):''}</b>
-          <Titles item={list[i]} ko={ko}/><ChevronRight size={16}/>
+        {koreanCatalog&&!searching&&<p className="w-hint">{ko?'새찬송가 1–645장 · 검색 예시 305, 나 같은 죄인, 통405':'ကိုရီးယားဓမ္မသီချင်း ၁–၆၄၅ · ၃၀၅၊ ခေါင်းစဉ် သို့မဟုတ် OLD405 ဖြင့် ရှာနိုင်သည်။'}</p>}
+        <p role="status">{(matched||koreanCatalog)&&!searching?(ko?'총 '+results.length+'곡':format.format(results.length)+' ပုဒ်'):results.length?(ko?'검색 결과 '+results.length+'건':'ရလဒ် '+format.format(results.length)):(ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။')}</p>
+        {results.map(i=><button key={list[i].url||list[i].number} onClick={()=>choose(i)}>
+          <b>{matched&&<small>{ko?'미얀마':'မြန်မာ'}<br/></small>}{format.format(list[i].number)}{ko?(hymns||koreanCatalog?'장':'쪽'):''}</b>
+          {koreanCatalog?<KoreanTitle item={list[i]}/>:<Titles item={list[i]} ko={ko}/>}<ChevronRight size={16}/>
         </button>)}
       </div>:<>
         <p className="w-hint">{hymns

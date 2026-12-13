@@ -44,3 +44,7 @@
 .w-filter button:first-child { flex-shrink:0 }
 .w-filter button[aria-pressed=true] { color:var(--ink); font-weight:700; border-color:currentColor }
 .w-results b small { font-size:11px; line-height:1.8 }
+
+.w-korean-links { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:16px 0 }
+.w-korean-links a { text-decoration:none }
+.w-switch button { min-width:0; overflow-wrap:anywhere }
