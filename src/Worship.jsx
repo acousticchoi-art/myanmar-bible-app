@@ -27,19 +27,25 @@ const labels = ko ? {
   return labels
 }
 
-async function load(path, signal) {
-  const response=await fetch('/worship/'+path,{signal,cache:'no-store'})
+async function load(path, signal, cache='no-store') {
+  const response=await fetch('/worship/'+path,{signal,cache})
   if(!response.ok) throw Error('Unavailable')
   return response
 }
 
-function Scan({item, label, t, zoom}) {
+function Scan({item, label, t, zoom, encoded=false}) {
   const [url,setUrl]=useState('')
   const [failed,setFailed]=useState(false)
   useEffect(()=>{
     const controller=new AbortController()
     let objectUrl
-    load(item.url,controller.signal).then(res=>res.blob()).then(blob=>{
+    const image=load(item.url,controller.signal,encoded?'default':'no-store').then(async res=>{
+      if(!encoded)return res.blob()
+      const {image}=await res.json()
+      if(typeof image!=='string'||!image.startsWith('iVBORw0KGgo'))throw Error('Invalid score')
+      return new Blob([Uint8Array.from(atob(image),char=>char.charCodeAt(0))],{type:'image/png'})
+    })
+    image.then(blob=>{
       if(controller.signal.aborted)return
       if(!blob.type.startsWith('image/'))throw Error('Image unavailable')
       objectUrl=URL.createObjectURL(blob)
@@ -49,7 +55,7 @@ function Scan({item, label, t, zoom}) {
       controller.abort()
       if(objectUrl)URL.revokeObjectURL(objectUrl)
     }
-  },[item.url])
+  },[item.url,encoded])
   if(failed||!url)return <p role="status">{failed?t.imageError:t.loading}</p>
   return <div className="w-scan"><img src={url} alt={label} style={{width:zoom?'180%':'100%'}} onError={()=>setFailed(true)}/></div>
 }
@@ -141,6 +147,7 @@ export default function Worship({lang,onReturn}) {
   const field=candidates?'krCandidate':'kr'
   const list=matched ? source.filter(item=>item[field]).sort((a,b)=>a[field][0]-b[field][0]||a.number-b.number) : source
   const current=list[index]
+  const koreanScore=current&&section==='korean'?{url:`korean-scores/${Math.floor((current.number-1)/12)}/${current.number}.json`}:null
   const hymns=section==='hymns'
   const koreanCatalog=section==='korean'
   const prompt=hymns||koreanCatalog?t.hymnNumber:t.readingPage
@@ -204,12 +211,14 @@ export default function Worship({lang,onReturn}) {
           <button aria-label={koreanCatalog?(ko?'이전 곡':'ရှေ့သီချင်း'):t.previous} disabled={!index} onClick={()=>choose(index-1)}><ChevronLeft size={20}/></button>
           <strong aria-live="polite">{label}</strong>
           <button aria-label={koreanCatalog?(ko?'다음 곡':'နောက်သီချင်း'):t.next} disabled={index===list.length-1} onClick={()=>choose(index+1)}><ChevronRight size={20}/></button>
-          {!koreanCatalog&&<button aria-label={t.zoom} aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?<ZoomOut size={19}/>:<ZoomIn size={19}/>}</button>}
+          <button aria-label={t.zoom} aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?<ZoomOut size={19}/>:<ZoomIn size={19}/>}</button>
         </div>
         <div className="w-summary">{koreanCatalog?<KoreanTitle item={current}/>:<Titles item={current} ko={ko}/>}
           {searching&&<button type="button" onClick={()=>setIndex(-1)}>{ko?'검색 결과로':'ရှာဖွေမှုရလဒ်များ'}</button>}
         </div>
-        {koreanCatalog?<KoreanLinks item={current} hymns={catalog.hymns} onOpen={openMyanmar} ko={ko} format={format}/>:<Scan key={current.url+imageAttempt} item={current} label={label} zoom={zoom} t={t}/>}
+        {koreanScore&&<KoreanLinks item={current} hymns={catalog.hymns} onOpen={openMyanmar} ko={ko} format={format}/>}
+        <Scan key={(koreanScore||current).url+imageAttempt} item={koreanScore||current} label={koreanScore?`${label} ${current.title}`:label} zoom={zoom} t={t} encoded={!!koreanScore}/>
+        {koreanScore&&<p className="w-score-credit">{ko?'악보·가사 제공 · 한국찬송가공회':'သံစဉ်နှင့် သီချင်းစာသား · 한국찬송가공회'}</p>}
       </>:(searching||matched||koreanCatalog)?<div className="w-results">
         {matched&&!searching&&<p className="w-hint">{ko?(candidates?'영문 제목이 비슷한 곡입니다. 곡조가 다를 수 있습니다.':'악보의 한글 필기 기준입니다. 검색 예시 475 · 새305 · 통405'):(candidates?'သံစဉ် ကွဲနိုင်ပါသည်။':'လက်ရေးမှတ်ချက်အရ စီထားသည်။ ၄၇၅ · KR305 · OLD405')}</p>}
         {koreanCatalog&&!searching&&<p className="w-hint">{ko?'새찬송가 1–645장 · 검색 예시 305, 나 같은 죄인, 통405':'ကိုရီးယားဓမ္မသီချင်း ၁–၆၄၅ · ၃၀၅၊ ခေါင်းစဉ် သို့မဟုတ် OLD405 ဖြင့် ရှာနိုင်သည်။'}</p>}
