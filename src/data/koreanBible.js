@@ -1,4 +1,4 @@
-import { readOfflineBible, saveOfflineBible } from './offlineBible'
+import { readOfflineBible, saveOfflineBible } from './offlineBible.js'
 // Korean Revised Version (개역개정, NKRV)
 // Authorized source data is stored in seven lazy-loaded JSON partitions.
 const ABBR = {
@@ -14,11 +14,27 @@ const PARTS = {
   JAS:[7],'1PE':[7],'2PE':[7],'1JN':[7],'2JN':[7],'3JN':[7],JUD:[7],REV:[7]
 };
 const cache = new Map();
+// Index only the partitions requested, retaining reference keys across split books.
+function indexPart(verses) {
+  const byBook = new Map();
+  for (const [reference, text] of Object.entries(verses)) {
+    const match = reference.match(/^(.+?)(\d+):(\d+(?:-\d+)?)$/);
+    if (!match) continue;
+    const [, name, chapter, number] = match;
+    if (!byBook.has(name)) byBook.set(name, {});
+    byBook.get(name)[reference] = {
+      chapter: Number(chapter),
+      verse: { number: number.includes('-') ? number : Number(number), text: String(text) }
+    };
+  }
+  return byBook;
+}
+
 async function loadPart(n) {
   if (!cache.has(n)) cache.set(n, fetch(`/bible/ko/part-${n}.json`).then(r => {
     if (!r.ok) throw new Error('개역개정 데이터 파일을 불러오지 못했습니다.');
     return r.json();
-  }).catch(e => { cache.delete(n); throw e; }));
+  }).then(indexPart).catch(e => { cache.delete(n); throw e; }));
   return cache.get(n);
 }
 export async function loadKoreanBook(book, { requireOfflineSave = false } = {}) {
@@ -28,15 +44,10 @@ export async function loadKoreanBook(book, { requireOfflineSave = false } = {}) 
   const abbreviation = ABBR[book.code];
   if (!abbreviation) throw new Error('지원하지 않는 성경입니다: ' + book.code);
   const partitions = await Promise.all((PARTS[book.code] || []).map(loadPart));
-  const allVerses = Object.assign({}, ...partitions);
+  const verses = Object.assign({}, ...partitions.map(part => part.get(abbreviation)));
   const chapters = {};
-  for (const [reference, rawText] of Object.entries(allVerses)) {
-    const match = reference.match(/^(.+?)(\d+):(\d+(?:-\d+)?)$/);
-    if (!match || match[1] !== abbreviation) continue;
-    const chapter = Number(match[2]);
-    const numberText = match[3];
-    if (!chapters[chapter]) chapters[chapter] = [];
-    chapters[chapter].push({ number: numberText.includes('-') ? numberText : Number(numberText), text: String(rawText) });
+  for (const { chapter, verse } of Object.values(verses)) {
+    (chapters[chapter] ??= []).push(verse);
   }
   for (const list of Object.values(chapters)) list.sort((a,b) => Number(String(a.number).split('-')[0]) - Number(String(b.number).split('-')[0]));
   const data = { bookCode: book.code, bookName: book.ko || book.en, chapters };

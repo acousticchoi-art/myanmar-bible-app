@@ -1,5 +1,6 @@
+import { alignVerses, indexChapterNotes } from './data/reader.js'
 import Worship from './Worship'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { books, loadBurmeseBook, loadKJVBook, loadNIVBook } from './data/burmeseBible'
 import { getSavedBibleCodes } from './data/offlineBible'
 import { loadKoreanBook } from './data/koreanBible'
@@ -135,6 +136,7 @@ function OriginalLanguageDialog({target,lang,onClose}){
     </div>
   </div>
 }
+const emptyChapter = []
 const getLastReading = () => {
   try {
     const saved = JSON.parse(localStorage.getItem('bible-last-reading') || 'null')
@@ -394,7 +396,7 @@ export default function App() {
   const localBookName=b=>lang==='ko'?b.ko:(burmeseBookNames[b.code]||b.en)
   const bookTitle=localBookName(book)
   const readerBookData=primaryVersion==='my'?burmeseBook:primaryVersion==='kjv'?kjvBook:primaryVersion==='niv'?nivBook:koreanBook
-  const chapterVerses=readerBookData?.chapters?.[chapter]||[]
+  const chapterVerses=readerBookData?.bookCode===book.code ? readerBookData.chapters[chapter]||emptyChapter : emptyChapter
   useLayoutEffect(()=>{
     const arrival=swipeArrival.current
     if(!arrival||tab!=='read')return
@@ -423,16 +425,20 @@ export default function App() {
     if(verses.length){
       const translations=[{version:primaryVersion,label:versionNames[primaryVersion],entries:readerBookData?.bookCode===book.code?chapterVerses:[]}]
       if(compare&&secondaryVersion!==primaryVersion){
-        const secondaryData={my:secondaryBurmeseBook,kjv:secondaryKjvBook,niv:secondaryNivBook,ko:secondaryKoreanBook}[secondaryVersion]
-        translations.push({version:secondaryVersion,label:versionNames[secondaryVersion],entries:secondaryData?.bookCode===book.code?secondaryChapterVerses:[]})
+        translations.push({version:secondaryVersion,label:versionNames[secondaryVersion],entries:secondaryChapterVerses})
       }
       setOriginalTarget({code:book.code,name:bookTitle,chapter,verses,translations,fontSize,testament:books.findIndex(b=>b.code===book.code)<books.findIndex(b=>b.code==='MAT')?'OT':'NT'})
     }
   }
   const isVerseSelected=(n)=>hasSelectedVerse&&copySelection.includes(String(n))
-  const getSecondaryText=(n,i)=>{const [start,end]=String(n).split('-').map(Number);const range=secondaryChapterVerses.find(v=>{const p=String(v.number).split('-').map(Number);return p.length>1&&start>=p[0]&&start<=p[1]});if(range)return start===Number(String(range.number).split('-')[0])?range.text:'';const matched=secondaryChapterVerses.filter(v=>{const [a,bRaw]=String(v.number).split('-').map(Number);const b=bRaw??a;return b>=start&&a<= (end||start)});return matched.length?matched.map(v=>v.text).join(' '):(secondaryVerses[i]||'')}
-  const secondaryChapterVerses=(secondaryVersion==='my'?secondaryBurmeseBook:secondaryVersion==='kjv'?secondaryKjvBook:secondaryVersion==='niv'?secondaryNivBook:secondaryKoreanBook)?.chapters?.[chapter]||[]
-  const secondaryVerses=secondaryChapterVerses.map(v=>v.text)
+  const secondaryData={my:secondaryBurmeseBook,kjv:secondaryKjvBook,niv:secondaryNivBook,ko:secondaryKoreanBook}[secondaryVersion]
+  const secondaryChapterVerses=secondaryData?.bookCode===book.code ? secondaryData.chapters[chapter]||emptyChapter : emptyChapter
+  const secondaryTexts=useMemo(
+    ()=>compare ? alignVerses(chapterVerses,secondaryChapterVerses) : [],
+    [compare,chapterVerses,secondaryChapterVerses]
+  )
+  const bookmarkKeys=useMemo(()=>new Set(bookmarks.map(item=>item.key)),[bookmarks])
+  const markedKeys=useMemo(()=>new Set(marked),[marked])
   const setVersion=(which,value)=>{if(which==='primary'){setPrimaryVersion(value);localStorage.setItem('bible-primary-version',value)}else{setSecondaryVersion(value);localStorage.setItem('bible-secondary-version',value)}}
   const toggleCompare=()=>{setCompare(v=>{localStorage.setItem('bible-compare',String(!v));return !v})}
   const toggleMark=(n)=>setMarked(v=>{const key=book.code+':'+chapter+':'+canonicalVerseNumber(n);const next=v.includes(key)?v.filter(x=>x!==key):[...v,key];localStorage.setItem('bible-highlights',JSON.stringify(next));return next})
@@ -442,16 +448,13 @@ export default function App() {
   // Independent notes may share a verse; group notes retain all referenced verses.
   // Keep both existing v2 grouped notes and legacy per-verse localStorage keys.
   const normalizeNoteVerses=values=>[...new Set(values.map(v=>String(canonicalVerseNumber(v))))].sort((a,b)=>Number.parseInt(a,10)-Number.parseInt(b,10))
-  const legacyNoteFor=verse=>{
-    const number=String(canonicalVerseNumber(verse))
-    const text=localStorage.getItem('bible-note-'+passageKey(number))
-    return text?.trim()?{id:'legacy:'+passageKey(number),book:book.code,chapter,verses:[number],text,legacy:true,updatedAt:Number(localStorage.getItem('bible-note-updated-'+passageKey(number))||0)}:null
-  }
+  const chapterNotes=useMemo(
+    ()=>indexChapterNotes(verseNotes,book.code,chapter,chapterVerses,localStorage),
+    [verseNotes,book.code,chapter,chapterVerses]
+  )
   const notesForVerses=values=>{
-    const wanted=normalizeNoteVerses(values)
-    const saved=verseNotes.filter(item=>item.book===book.code&&Number(item.chapter)===Number(chapter)&&Array.isArray(item.verses)&&item.verses.some(v=>wanted.includes(String(v))))
-    const legacy=wanted.map(legacyNoteFor).filter(Boolean)
-    return [...saved,...legacy].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))
+    const notes=normalizeNoteVerses(values).flatMap(number=>chapterNotes.get(number)||[])
+    return [...new Set(notes)].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))
   }
   const formatNoteTime=timestamp=>timestamp&&Number.isFinite(Number(timestamp))?new Date(Number(timestamp)).toLocaleString(lang==='ko'?'ko-KR':'my-MM',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):null
   const openNotesFor=values=>{
@@ -625,7 +628,7 @@ export default function App() {
     // Start with the language of the query, but search every translation.
     const preferred=/[\u1000-\u109f\uaa60-\uaa7f\ua9e0-\ua9ff]/u.test(rawQuery)?['my']: /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u.test(rawQuery)?['ko']:['kjv','niv']
     const versions=[...new Set([...preferred,primaryVersion,'my','ko','kjv','niv'])]
-    const groups=[];let progress=0
+    const groups=[];let progress=0,lastUpdate=performance.now()
     for(const version of versions){
       const query=normalizeSearch(rawQuery,version)
       const matches=[];let total=0,checked=0
@@ -648,10 +651,16 @@ export default function App() {
           else checked++
         }catch{missing.push(item.code)}
         if(searchRun.current!==run)return
-        setSearchProgress(++progress)
-        await new Promise(resolve=>setTimeout(resolve,0))
+        progress++
+        // IndexedDB and network reads already yield. Avoid rendering every book.
+        if(performance.now()-lastUpdate>=50){
+          setSearchProgress(progress)
+          await new Promise(resolve=>setTimeout(resolve,0))
+          lastUpdate=performance.now()
+        }
       }
       if(searchRun.current!==run)return
+      setSearchProgress(progress)
       groups.push({version,matches,total,checked,missing})
       setSearchReport({query:rawQuery,groups:[...groups]})
     }
@@ -777,7 +786,7 @@ export default function App() {
     {tab==='worship' ? <Worship lang={lang} onReturn={()=>setTab('read')}/> : tab==='read' ? <section className="reader">
       <div className="reader-heading reader-heading-hidden"><div><span className="eyebrow">{t.readEyebrow}</span><h1>{t.readTitle}</h1></div><div className="reader-actions"><button className={compare?'soft-btn compare-on':'soft-btn'} onClick={toggleCompare}><Columns2 size={16}/> {compare?(lang==='ko'?'함께 보기 중':'နှစ်ဘာသာ'): (lang==='ko'?'두 성경 함께 보기':'ဘာသာနှစ်မျိုး')}</button></div></div>
       <div className="version-selectors"><label className="version-picker"><span>{lang==='ko'?'첫 번째 번역본':'ပထမဘာသာပြန်'}</span><select value={primaryVersion} onChange={e=>setVersion('primary',e.target.value)}><option value="my">{versionNames.my}</option><option value="kjv">{versionNames.kjv}</option><option value="niv">{versionNames.niv}</option><option value="ko">{versionNames.ko}</option></select></label>{compare&&<label className="version-picker"><span>{lang==='ko'?'두 번째 번역본':'ဒုတိယဘာသာပြန်'}</span><select value={secondaryVersion} onChange={e=>setVersion('secondary',e.target.value)}><option value="my">{versionNames.my}</option><option value="kjv">{versionNames.kjv}</option><option value="niv">{versionNames.niv}</option><option value="ko">{versionNames.ko}</option></select></label>}</div><div className="selector-row"><button className="select-pill book-select" onClick={()=>setShowBooks(true)}>{bookTitle}<ChevronDown size={16}/></button><button className="select-pill" onClick={()=>setChapter(c=>Math.max(1,c-1))}><ChevronLeft size={15}/></button><span className="chapter-label">{chapter} <small>{t.chapter}</small></span><button className="select-pill" onClick={()=>setChapter(c=>Math.min(book.chapters,c+1))}><ChevronRight size={15}/></button></div>
-      <div className="scripture-card" ref={readerCard} onTouchStart={startReaderTouch} onTouchMove={trackReaderTouch} onTouchEnd={finishReaderTouch} onTouchCancel={()=>{readerTouch.current=null;resetReaderDrag(true)}} onClickCapture={suppressReaderSwipeClick} style={{touchAction:'pan-y','--bible-font-size':`${fontSize}pt`,'--bible-secondary-font-size':`${Math.max(9,fontSize-1)}pt`}}><div className="scripture-meta"><span>{bookTitle} · {chapter}</span><span className="version-tag">{versionNames[primaryVersion]}</span></div>{(bibleLoading?[]:verses).map((v,i)=>{const verseNo=verseNumbers[i]??i+1;return <div key={i} id={`verse-${String(verseNo).split('-')[0]}`} className={`verse ${isVerseSelected(verseNo)?'verse-selected':''} ${copySelection.includes(String(verseNo))?'verse-copy-selected':''} ${compare?'verse-comparison':''}`} onClick={()=>{if(copyMode){setCopySelection(s=>s.includes(String(verseNo))?s.filter(x=>x!==String(verseNo)):[...s,String(verseNo)]);return}const next=copySelection.includes(String(verseNo))?copySelection.filter(x=>x!==String(verseNo)):[...copySelection,String(verseNo)];setCopySelection(next);setHasSelectedVerse(next.length>0);setSelectedVerse(next.length?next[next.length-1]:verseNo)}}><span className="verse-num">{verseNo}</span><div className="verse-texts"><p className={compare?'verse-primary':''} style={{fontSize:`${fontSize}pt`}}><span className={marked.includes(passageKey(verseNo))?'verse-ink-highlight':''}>{v}</span></p>{compare&&<p className="verse-secondary" style={{fontSize:`${Math.max(9,fontSize-1)}pt`}}><span className={marked.includes(passageKey(verseNo))?'verse-ink-highlight':''}>{getSecondaryText(verseNo,i)}</span></p>}{notesForVerses([verseNo]).length>0&&<button type="button" className="verse-note-indicator" title={lang==='ko'?'메모 목록':'မှတ်စုများ'} onClick={e=>{e.stopPropagation();openNotesFor([verseNo])}}><NotebookPen size={13}/><span>{lang==='ko'?'메모':'မှတ်စု'} {notesForVerses([verseNo]).length}{notesForVerses([verseNo]).length===1&&notesForVerses([verseNo])[0].verses.length>1?` · ${formatVerseRanges(notesForVerses([verseNo])[0].verses)}`:''}</span></button>}</div><button className={bookmarks.some(x=>x.key===passageKey(verseNo))?'verse-bookmark active':'verse-bookmark'} onClick={e=>{e.stopPropagation();toggleBookmark(verseNo)}} aria-label="북마크"><Bookmark size={16} fill={bookmarks.some(x=>x.key===passageKey(verseNo))?'currentColor':'none'}/></button></div>})}{bibleLoading&&<div className="sample-notice">{lang==='ko'?'미얀마어 성경을 불러오는 중입니다…':'ကျမ်းစာကို ဖွင့်နေသည်…'}</div>}{bibleError&&<div className="sample-notice">{bibleError}</div>}</div>
+      <div className="scripture-card" ref={readerCard} onTouchStart={startReaderTouch} onTouchMove={trackReaderTouch} onTouchEnd={finishReaderTouch} onTouchCancel={()=>{readerTouch.current=null;resetReaderDrag(true)}} onClickCapture={suppressReaderSwipeClick} style={{touchAction:'pan-y','--bible-font-size':`${fontSize}pt`,'--bible-secondary-font-size':`${Math.max(9,fontSize-1)}pt`}}><div className="scripture-meta"><span>{bookTitle} · {chapter}</span><span className="version-tag">{versionNames[primaryVersion]}</span></div>{(bibleLoading?[]:verses).map((v,i)=>{const verseNo=verseNumbers[i]??i+1;const rowNotes=chapterNotes.get(String(verseNo))||[];return <div key={i} id={`verse-${String(verseNo).split('-')[0]}`} className={`verse ${isVerseSelected(verseNo)?'verse-selected':''} ${copySelection.includes(String(verseNo))?'verse-copy-selected':''} ${compare?'verse-comparison':''}`} onClick={()=>{if(copyMode){setCopySelection(s=>s.includes(String(verseNo))?s.filter(x=>x!==String(verseNo)):[...s,String(verseNo)]);return}const next=copySelection.includes(String(verseNo))?copySelection.filter(x=>x!==String(verseNo)):[...copySelection,String(verseNo)];setCopySelection(next);setHasSelectedVerse(next.length>0);setSelectedVerse(next.length?next[next.length-1]:verseNo)}}><span className="verse-num">{verseNo}</span><div className="verse-texts"><p className={compare?'verse-primary':''} style={{fontSize:`${fontSize}pt`}}><span className={markedKeys.has(passageKey(verseNo))?'verse-ink-highlight':''}>{v}</span></p>{compare&&<p className="verse-secondary" style={{fontSize:`${Math.max(9,fontSize-1)}pt`}}><span className={markedKeys.has(passageKey(verseNo))?'verse-ink-highlight':''}>{secondaryTexts[i]}</span></p>}{rowNotes.length>0&&<button type="button" className="verse-note-indicator" title={lang==='ko'?'메모 목록':'မှတ်စုများ'} onClick={e=>{e.stopPropagation();openNotesFor([verseNo])}}><NotebookPen size={13}/><span>{lang==='ko'?'메모':'မှတ်စု'} {rowNotes.length}{rowNotes.length===1&&rowNotes[0].verses.length>1?` · ${formatVerseRanges(rowNotes[0].verses)}`:''}</span></button>}</div><button className={bookmarkKeys.has(passageKey(verseNo))?'verse-bookmark active':'verse-bookmark'} onClick={e=>{e.stopPropagation();toggleBookmark(verseNo)}} aria-label="북마크"><Bookmark size={16} fill={bookmarkKeys.has(passageKey(verseNo))?'currentColor':'none'}/></button></div>})}{bibleLoading&&<div className="sample-notice">{lang==='ko'?'미얀마어 성경을 불러오는 중입니다…':'ကျမ်းစာကို ဖွင့်နေသည်…'}</div>}{bibleError&&<div className="sample-notice">{bibleError}</div>}</div>
       {copyMode&&<div className="copy-selection-bar"><span>{lang==='ko'?`${copySelection.length}절 선택됨`:`${copySelection.length} ပိုဒ် ရွေးထားသည်`}</span><button onClick={()=>setCopySelection(verseNumbers.map(n=>String(n)))}>{lang==='ko'?'전체 선택':'အားလုံးရွေး'}</button><button onClick={()=>setCopySelection([])}>{lang==='ko'?'선택 해제':'ရွေးချယ်မှုရှင်း'}</button><button className="copy-selection-primary" disabled={!copySelection.length} onClick={()=>setShowCopyModal(true)}>{lang==='ko'?'복사':'ကူးယူရန်'}</button><button className="copy-selection-close" onClick={()=>{setCopyMode(false);setCopySelection([])}} aria-label="close">×</button></div>}{hasSelectedVerse&&!copyMode&&<div className="selected-verse-action" style={{flexDirection:'column',alignItems:'stretch',gap:7,padding:'9px 12px',bottom:'calc(62px + env(safe-area-inset-bottom) + 10px)'}}>
         <div className="selected-verse-label" style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><strong style={{minWidth:0,flex:1,overflow:'hidden',textOverflow:'ellipsis'}}>{bookTitle} {chapter}:{formatVerseRanges(copySelection.length?copySelection:[selectedVerse])}</strong><button type="button" aria-label={lang==='ko'?'모든 절 선택 해제':'ရွေးချယ်ထားသော ကျမ်းပိုဒ်အားလုံး ဖြုတ်ရန်'} onClick={()=>{setCopySelection([]);setHasSelectedVerse(false);setCopyMode(false)}} style={{flexShrink:0,width:32,height:32,border:0,borderRadius:8,background:'transparent',color:'var(--text)',display:'grid',placeItems:'center',padding:0,cursor:'pointer'}}><X size={20}/></button></div>
         <div style={{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:6}}>

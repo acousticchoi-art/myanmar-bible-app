@@ -1,5 +1,5 @@
 // Offline app-shell cache. A completed installation contains index.html plus its JS/CSS bundles.
-const SHELL = 'kyanza-shell-v4';
+const SHELL = 'kyanza-shell-v5';
 const RUNTIME = 'kyanza-static-v1';
 const OFFLINE_ICONS = ['/manifest.webmanifest', '/kyanza-icon.svg', '/kyanza-home-icon.png'];
 
@@ -80,7 +80,12 @@ self.addEventListener('fetch',event=>{
       return;
     }
     event.respondWith((async()=>{
-      const cached=await caches.match(event.request);
+      // Module and stylesheet requests may send a different Origin than
+      // installShell. Only ignore Vary for same-origin, hashed build assets.
+      const bundle=/^\/assets\/[^/]+-[\w-]+\.(?:js|css)$/.test(url.pathname);
+      const cached=bundle
+        ? await caches.match(event.request,{ignoreVary:true})
+        : await caches.match(event.request);
       if(cached)return cached;
       try{
         const response=await fetch(event.request);

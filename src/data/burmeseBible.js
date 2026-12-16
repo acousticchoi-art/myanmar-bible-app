@@ -1,4 +1,4 @@
-import { readBurmeseOffline, saveBurmeseOffline, getSavedBurmeseCodes, readOfflineBible, saveOfflineBible } from './offlineBible'
+import { readBurmeseOffline, saveBurmeseOffline, getSavedBurmeseCodes, readOfflineBible, saveOfflineBible } from './offlineBible.js'
 // Burmese Judson Bible (1840 edition) metadata and USFM loader.
 // Source: digitalbiblesociety/Archive-Bible-Burmese (Unlicense).
 export const books = [
@@ -534,6 +534,23 @@ export async function downloadOfflineBurmeseBible(onProgress) {
 // Source: farskipper/kjv, json/verses-1769.json.
 const KJV_URL = "https://raw.githubusercontent.com/farskipper/kjv/master/json/verses-1769.json";
 let kjvPromise;
+// Group the shared download once, including books with multi-word names.
+function indexKJV(verses) {
+  const byBook = new Map();
+  for (const [reference, rawText] of Object.entries(verses)) {
+    const match = reference.match(/^(.+) (\d+):(\d+)$/);
+    if (!match) continue;
+    const [, name, chapter, number] = match;
+    if (!byBook.has(name)) byBook.set(name, {});
+    const chapters = byBook.get(name);
+    (chapters[Number(chapter)] ??= []).push({
+      number: Number(number),
+      text: String(rawText).replace(/^#\s*/, "").replace(/\[([^\]]+)\]/g, "$1").trim()
+    });
+  }
+  return byBook;
+}
+
 export async function loadKJVBook(book, { requireOfflineSave = false } = {}) {
   let cached = null;
   try { cached = await readOfflineBible('kjv', book.code); } catch { /* Reading online remains possible. */ }
@@ -542,26 +559,13 @@ export async function loadKJVBook(book, { requireOfflineSave = false } = {}) {
     kjvPromise = fetch(KJV_URL).then(response => {
       if (!response.ok) throw new Error("Unable to load KJV text");
       return response.json();
-    }).catch(error => {
+    }).then(indexKJV).catch(error => {
       kjvPromise = null;
       throw error;
     });
   }
-  const allVerses = await kjvPromise;
-  const chapters = {};
-  const prefix = (book.code === "SNG" ? "Solomon's Song" : book.en) + " ";
-  for (const [reference, rawText] of Object.entries(allVerses)) {
-    if (!reference.startsWith(prefix)) continue;
-    const match = reference.slice(prefix.length).match(/^(\d+):(\d+)$/);
-    if (!match) continue;
-    const chapter = Number(match[1]);
-    const verse = Number(match[2]);
-    if (!chapters[chapter]) chapters[chapter] = [];
-    chapters[chapter].push({
-      number: verse,
-      text: String(rawText).replace(/^#\s*/, "").replace(/\[([^\]]+)\]/g, "$1").trim()
-    });
-  }
+  const name = book.code === "SNG" ? "Solomon's Song" : book.en;
+  const chapters = (await kjvPromise).get(name) || {};
   const data = { bookCode: book.code, bookName: book.en, chapters };
   if (!data.chapters[1]?.length) throw new Error('Incomplete KJV book: ' + book.code);
   try { await saveOfflineBible('kjv', book.code, data); }

@@ -1,17 +1,33 @@
 // Kyanza offline Bible storage. Uses IndexedDB so full-book text does not fill localStorage.
 const DB_NAME = 'kyanza-offline-bible';
 const STORE = 'books';
+// Share one open request across translations and successive book reads.
+let connection;
 function database() {
-  return new Promise((resolve, reject) => {
+  if (connection) return connection;
+  const pending = new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') { reject(new Error('Offline storage unavailable')); return; }
     const request = indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE, { keyPath: 'id' });
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      // A blocked request can succeed after a retry has already started.
+      if (connection !== pending) { db.close(); return; }
+      const release = () => {
+        if (connection === pending) connection = undefined;
+      };
+      db.onclose = release;
+      db.onversionchange = () => { release(); db.close(); };
+      resolve(db);
+    };
     request.onerror = () => reject(request.error || new Error('Unable to open offline storage'));
     request.onblocked = () => reject(new Error('Offline storage is blocked'));
   });
+  connection = pending;
+  pending.catch(() => { if (connection === pending) connection = undefined; });
+  return pending;
 }
 async function transaction(mode, action) {
   const db = await database();
@@ -21,8 +37,8 @@ async function transaction(mode, action) {
     let result;
     request.onsuccess = () => { result = request.result; };
     request.onerror = () => reject(request.error || new Error('Offline storage request failed'));
-    tx.oncomplete = () => { db.close(); resolve(result); };
-    tx.onabort = () => { db.close(); reject(tx.error || new Error('Offline storage write failed')); };
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () => reject(tx.error || new Error('Offline storage write failed'));
     tx.onerror = () => {};
   });
 }
