@@ -1,3 +1,5 @@
+import Backup from './Backup.jsx'
+import { useReadingPosition } from './useReadingPosition.js'
 import { bookLoaders, useReaderBook } from './useReaderBook.js'
 import { downloadBible } from './data/downloadBible.js'
 import { alignVerses, indexChapterNotes } from './data/reader.js'
@@ -192,7 +194,7 @@ const getLastReading = () => {
     const saved = JSON.parse(localStorage.getItem('bible-last-reading') || 'null')
     const savedBook = books.find(item => item.code === saved?.book) || books[0]
     const savedChapter = Math.min(savedBook.chapters, Math.max(1, Number(saved?.chapter) || 1))
-    const savedVerse = Math.max(1, Number(saved?.verse) || 1)
+    const savedVerse = Math.max(1, parseInt(saved?.verse,10) || 1)
     return { book: savedBook, chapter: savedChapter, verse: savedVerse }
   } catch {
     return { book: books[0], chapter: 1, verse: 1 }
@@ -319,11 +321,24 @@ export default function App() {
   const [readerStarted,setReaderStarted]=useState(tab==='read')
   const readerEnabled=readerStarted&&!showSetup
   const [searchBusy,setSearchBusy]=useState(false)
-  const [searchScope,setSearchScope]=useState('all')
+  const [searchScope,setSearchScope]=useState('auto')
+  const [saveData,setSaveData]=useState(()=>localStorage.getItem('kyanza-search-saved')==='1')
+  const changeSaving=value=>{
+    setSaveData(value)
+    setSearchReport(null)
+    try{localStorage.setItem('kyanza-search-saved',value?'1':'0')}catch{}
+  }
+  const [offline,setOffline]=useState(()=>!navigator.onLine)
+  useEffect(()=>{
+    const sync=()=>setOffline(!navigator.onLine)
+    window.addEventListener('online',sync)
+    window.addEventListener('offline',sync)
+    return ()=>{window.removeEventListener('online',sync);window.removeEventListener('offline',sync)}
+  },[])
   const searchVersionCount=searchScope==='all'?4:1
   const searchBookCount=books.length*searchVersionCount
   const [searchReport,setSearchReport]=useState(null)
-  const [searchLimits,setSearchLimits]=useState({})
+  const [searchOffsets,setSearchOffsets]=useState({})
   const [pendingSearchJump,setPendingSearchJump]=useState(null)
   const searchController=useRef(null)
   const noteInputRef=useRef(null)
@@ -363,6 +378,7 @@ export default function App() {
   const setTab=(next,resetReading=false)=>{
     if(next===tab)return
     if(tab==='read'){
+      saveReading.current?.()
       readingScroll.current={key:readingKey,top:window.scrollY}
       setPendingSearchJump(null)
     }
@@ -451,7 +467,12 @@ export default function App() {
     }
   }
   useEffect(()=>{if(!showBrandSplash)return;const timer=setTimeout(()=>{setShowBrandSplash(false);try{sessionStorage.setItem('kyanza-splash-seen','1')}catch{}},450);return()=>clearTimeout(timer)},[showBrandSplash])
-  useEffect(()=>{setSelectedVerse(1);setHasSelectedVerse(false)},[book,chapter])
+  const previousChapter=useRef({book,chapter})
+  useEffect(()=>{
+    if(previousChapter.current.book===book&&previousChapter.current.chapter===chapter)return
+    previousChapter.current={book,chapter}
+    setSelectedVerse(1);setHasSelectedVerse(false)
+  },[book,chapter])
   useEffect(()=>{const onScroll=()=>setShowScrollTop(window.scrollY>420);window.addEventListener('scroll',onScroll,{passive:true});onScroll();return()=>window.removeEventListener('scroll',onScroll)},[])
   useKoreanFont(lang==='ko'||primaryVersion==='ko'||(compare&&secondaryVersion==='ko')||
     searchReport?.groups.some(group=>group.version==='ko'&&group.total>0))
@@ -647,12 +668,12 @@ export default function App() {
     if(!normalizeSearch(query,'ko')||searchBusy)return
     const controller=new AbortController()
     searchController.current=controller
-    setSearchBusy(true);setSearchReport(null);setSearchLimits({})
+    setSearchBusy(true);setSearchReport(null);setSearchOffsets({})
     try{
       await searchBible({
         books,query,signal:controller.signal,
         versions:searchVersions(query,primaryVersion,searchScope),
-        loaders:bookLoaders,
+        loaders:bookLoaders,savedOnly:saveData||offline,
         onUpdate:setSearchReport
       })
     }finally{
@@ -741,7 +762,11 @@ export default function App() {
     if(Date.now()<readerSwipeClick.current){event.preventDefault();event.stopPropagation();readerSwipeClick.current=0}
   }
   const changeLang=(value)=>{setLang(value);localStorage.setItem('bible-language',value)}
-  useEffect(()=>{if(!readerEnabled)return;localStorage.setItem('bible-last-reading',JSON.stringify({book:book.code,chapter,verse:selectedVerse}))},[book,chapter,selectedVerse,readerEnabled])
+  const saveReading=useReadingPosition({
+    book:book.code,chapter,selectedVerse,card:readerCard,header:headerRef,
+    active:tab==='read'&&readerEnabled&&chapterVerses.length>0,
+    jumping:Boolean(pendingSearchJump)
+  })
   useEffect(()=>{if(!readerEnabled)return;const item={book:book.code,bookName:bookTitle,chapter};setHistory(v=>{const next=[item,...v.filter(x=>x.book!==item.book||x.chapter!==item.chapter)].slice(0,40);localStorage.setItem('bible-history',JSON.stringify(next));return next})},[book,chapter,readerEnabled])
   const collectNotes=()=>{
     const validNote=item=>{
@@ -797,23 +822,40 @@ export default function App() {
         <label className="version-picker">
           <span>{lang==='ko'?'검색할 역본':'ရှာဖွေမည့် ဘာသာပြန်ကျမ်း'}</span>
           <select disabled={searchBusy} value={searchScope} onChange={e=>{setSearchScope(e.target.value);setSearchReport(null)}} style={{fontSize:14}}>
+            <option value="auto">{lang==='ko'?'자동':'အလိုအလျောက်'} · {versionNames[searchVersions(search,primaryVersion,'auto')[0]]}</option>
             <option value="all">{lang==='ko'?'전체 역본':'ဘာသာပြန်ကျမ်းအားလုံး'}</option>
             {Object.entries(versionNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}
           </select>
         </label>
+        <label style={{display:'flex',gap:8,alignItems:'center',fontSize:14,minHeight:36}}>
+          <input type="checkbox" checked={saveData||offline} disabled={searchBusy||offline} onChange={e=>changeSaving(e.target.checked)}/>
+          {offline?(lang==='ko'?'오프라인 · 저장된 책만 검색':'အော့ဖ်လိုင်း · သိမ်းပြီးသောကျမ်းများသာ ရှာမည်'):(lang==='ko'?'데이터 절약 · 저장된 책만 검색':'ဒေတာချွေတာရန် · သိမ်းပြီးသောကျမ်းများသာ ရှာမည်')}
+        </label>
         <button className="menu-return-button" type="submit" disabled={searchBusy||!search.trim()} style={{justifyContent:'center',minHeight:44}}><Search size={18}/>{t.search}</button>
-        <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.6,margin:0}}>{lang==='ko'?'저장된 성경은 인터넷 없이 검색할 수 있습니다. 저장되지 않은 성경은 검색할 때 불러옵니다.':'သိမ်းထားသော ကျမ်းစာကို အင်တာနက်မလိုဘဲ ရှာနိုင်ပါသည်။ မသိမ်းရသေးသော ကျမ်းစာများကို ရှာဖွေစဉ် ဖွင့်ယူပါမည်။'}</p>
+        <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.6,margin:0}}>{saveData||offline?(lang==='ko'?'설정에서 역본을 저장하면 모든 책을 검색할 수 있습니다.':'သတ်မှတ်ချက်များတွင် ကျမ်းစာသိမ်းပြီး အုပ်အားလုံးရှာနိုင်သည်။'):lang==='ko'?'저장된 성경은 인터넷 없이 검색할 수 있습니다. 저장되지 않은 성경은 검색할 때 불러옵니다.':'သိမ်းထားသော ကျမ်းစာကို အင်တာနက်မလိုဘဲ ရှာနိုင်ပါသည်။ မသိမ်းရသေးသော ကျမ်းစာများကို ရှာဖွေစဉ် ဖွင့်ယူပါမည်။'}</p>
       </form>
       {searchBusy&&<div className="sample-notice" role="status"><p>{lang==='ko'?'성경 본문 검색 중':'ကျမ်းစာတွင် ရှာဖွေနေသည်'} · {searchReport?.progress||0}/{searchBookCount}</p><progress value={searchReport?.progress||0} max={searchBookCount} style={{width:'100%'}}/><button type="button" className="menu-return-button" onClick={cancelSearch}>{lang==='ko'?'취소':'ပယ်ဖျက်ရန်'}</button></div>}
       {searchReport&&<div>
         <p role="status" style={{fontWeight:650}}>{lang==='ko'?'검색 결과':'ရှာဖွေမှုရလဒ်'} · {searchReport.groups.reduce((n,g)=>n+g.total,0).toLocaleString()} {lang==='ko'?'건':'ခု'} <small style={{color:'var(--muted)'}}>({searchReport.completed}/{searchVersionCount} {lang==='ko'?'역본 검색':'ဘာသာပြန် ရှာပြီး'})</small></p>
-        {searchReport.groups.slice(0,searchReport.completed).filter(g=>g.missing.length>0).map(g=><p key={g.version} className="sample-notice">{versionNames[g.version]} · {lang==='ko'?('66권 중 '+g.checked+'권 전체 검색. 일부 성경을 불러오지 못했습니다.'):('၆၆ အုပ်အနက် '+g.checked+' အုပ်ကိုသာ အပြည့်အစုံ ရှာနိုင်ခဲ့ပါသည်။')}</p>)}
+        {searchReport.groups.slice(0,searchReport.completed).filter(g=>g.missing.length>0).map(g=><p key={g.version} className="sample-notice">{versionNames[g.version]} · {lang==='ko'?('66권 중 '+g.checked+'권 검색 완료. 나머지 책은 검색에서 제외되었습니다.'):('၆၆ အုပ်အနက် '+g.checked+' အုပ်ကိုသာ အပြည့်အစုံ ရှာနိုင်ခဲ့ပါသည်။')}</p>)}
         {!searchBusy&&searchReport.completed<searchVersionCount&&<p role="status">{lang==='ko'?'중단된 검색의 일부 결과입니다.':'ရပ်ထားသော ရှာဖွေမှု၏ ရလဒ်အချို့ ဖြစ်သည်။'}</p>}
-        {!searchBusy&&searchReport.completed===searchVersionCount&&searchReport.groups.every(g=>g.total===0)&&<p className="empty-state">{lang==='ko'?'일치하는 구절이 없습니다.':'ကိုက်ညီသော ကျမ်းပိုဒ် မတွေ့ပါ။'}</p>}
-        {searchReport.groups.filter(g=>g.total>0).map(group=><section key={group.version} style={{marginBottom:20}}>
+        {!searchBusy&&searchReport.completed===searchVersionCount&&searchReport.groups.every(g=>g.total===0)&&<p className="empty-state">{searchReport.groups.every(g=>g.checked===0)
+          ?(lang==='ko'?'검색할 책이 없습니다. 연결을 확인하거나 설정에서 성경을 저장해 주세요.':'ရှာရန်ကျမ်းမရှိပါ။ အင်တာနက်စစ်ပါ သို့မဟုတ် သတ်မှတ်ချက်များတွင် ကျမ်းစာသိမ်းပါ။')
+          :(lang==='ko'?'검색한 책에서 일치하는 구절이 없습니다.':'ရှာထားသောကျမ်းများတွင် ကိုက်ညီသော ကျမ်းပိုဒ် မတွေ့ပါ။')}</p>}
+        {searchReport.groups.filter(g=>g.total>0).map(group=><section key={group.version} style={{marginBottom:20,scrollMarginTop:90}}>
           <h2 style={{fontSize:15,margin:'12px 0',lineHeight:1.5}}>{versionNames[group.version]} <small style={{color:'var(--muted)',fontWeight:400}}>· {group.total.toLocaleString()} {lang==='ko'?'구절':'ပိုဒ်'}</small></h2>
-          {group.matches.slice(0,searchLimits[group.version]||20).map(result=><button type="button" className="book-result" key={group.version+':'+result.book.code+':'+result.chapter+':'+result.verse} onClick={()=>openSearchResult(result,group.version)} style={{alignItems:'flex-start',textAlign:'start'}}><BookOpen size={18} style={{flexShrink:0}}/><span style={{minWidth:0,flex:1}}><strong>{localBookName(result.book)} {result.chapter}:{result.verse}</strong><small style={{display:'block',whiteSpace:'normal',overflow:'visible',textOverflow:'clip',lineHeight:1.7,marginTop:6}}><SearchHighlight value={result.text} rawQuery={searchReport.query} version={group.version}/></small></span><ChevronRight size={18} style={{flexShrink:0}}/></button>)}
-          {(searchLimits[group.version]||20)<group.matches.length&&<button type="button" className="menu-return-button" onClick={()=>setSearchLimits(prev=>({...prev,[group.version]:(prev[group.version]||20)+20}))}>{lang==='ko'?'더 보기':'ပိုမိုကြည့်ရန်'}</button>}
+          {group.matches.slice(searchOffsets[group.version]||0,(searchOffsets[group.version]||0)+20).map(result=><button type="button" className="book-result" key={group.version+':'+result.book.code+':'+result.chapter+':'+result.verse} onClick={()=>openSearchResult(result,group.version)} style={{alignItems:'flex-start',textAlign:'start'}}><BookOpen size={18} style={{flexShrink:0}}/><span style={{minWidth:0,flex:1}}><strong>{localBookName(result.book)} {result.chapter}:{result.verse}</strong><small style={{display:'block',whiteSpace:'normal',overflow:'visible',textOverflow:'clip',lineHeight:1.7,marginTop:6}}><SearchHighlight value={result.text} rawQuery={searchReport.query} version={group.version}/></small></span><ChevronRight size={18} style={{flexShrink:0}}/></button>)}
+          {group.matches.length>20&&<div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:6}}>
+            {[-1,1].map(direction=>{
+              const offset=searchOffsets[group.version]||0
+              const next=offset+direction*20
+              return <button key={direction} type="button" style={{order:direction}} className="menu-return-button" disabled={next<0||next>=group.matches.length} onClick={e=>{
+                setSearchOffsets(prev=>({...prev,[group.version]:next}))
+                e.currentTarget.closest('section').scrollIntoView({block:'start'})
+              }}>{direction<0?(lang==='ko'?'이전':'ရှေ့သို့'):(lang==='ko'?'다음':'နောက်သို့')}</button>
+            })}
+            <small>{(searchOffsets[group.version]||0)+1}–{Math.min((searchOffsets[group.version]||0)+20,group.matches.length)} / {group.matches.length}</small>
+          </div>}
           {group.total>group.matches.length&&<p className="sample-notice">{lang==='ko'?'이 역본은 최대 500개 결과를 표시합니다. 더 구체적인 문구로 검색하세요.':'ဤဘာသာပြန်အတွက် ရလဒ် ၅၀၀ အထိ ပြသထားသည်။ ပိုတိကျသော စကားလုံးဖြင့် ထပ်ရှာပါ။'}</p>}
         </section>)}
       </div>}
@@ -827,10 +869,14 @@ export default function App() {
           <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',margin:'10px 0 0',fontSize:13,lineHeight:1.75}}>{renderNoteText(item.text)}</p>
         </article>})}
       </div>}
-    </section> : tab==='saved' ? <section className="reader"><div className="menu-page-heading"><div><span className="menu-eyebrow">{lang==='ko'?'내 말씀':'ကျွန်ုပ်၏ကျမ်းစာ'}</span><h1>{lang==='ko'?'저장한 구절':'သိမ်းထားသောကျမ်းပိုဒ်'}</h1></div><button className="menu-return-button" onClick={()=>setTab('read')}><BookOpen size={17}/><span>{lang==='ko'?'성경으로 돌아가기':'ကျမ်းစာသို့ ပြန်သွားရန်'}</span></button></div>{bookmarks.length===0?<p className="empty-state">{lang==='ko'?'아직 저장한 구절이 없습니다. 본문 오른쪽 북마크를 눌러 저장하세요.':'သိမ်းထားသောကျမ်းပိုဒ် မရှိသေးပါ။'}</p>:bookmarks.map(x=><button className="book-result" key={x.key} onClick={()=>{const b=books.find(y=>y.code===x.book);if(b){setBook(b);setChapter(x.chapter);setSelectedVerse(x.verse);setHasSelectedVerse(true);setTab('read',true)}}}><Bookmark/><span>{books.find(b=>b.code===x.book)?localBookName(books.find(b=>b.code===x.book)):x.bookName} {x.chapter}:{x.verse}<small>{x.text}</small></span><ChevronRight/></button>)}</section> : tab==='history' ? <section className="reader"><div className="menu-page-heading"><div><span className="menu-eyebrow">{lang==='ko'?'읽기 기록':'ဖတ်ရှုမှုမှတ်တမ်း'}</span><h1>{lang==='ko'?'최근 읽은 말씀':'ဖတ်ရှုခဲ့သောမှတ်တမ်း'}</h1></div><button className="menu-return-button" onClick={()=>setTab('read')}><BookOpen size={17}/><span>{lang==='ko'?'성경으로 돌아가기':'ကျမ်းစာသို့ ပြန်သွားရန်'}</span></button></div>{history.length===0?<p className="empty-state">{lang==='ko'?'읽은 기록이 없습니다.':'မှတ်တမ်းမရှိသေးပါ။'}</p>:history.map((x,i)=><button className="book-result" key={x.book+':'+x.chapter} onClick={()=>{const b=books.find(y=>y.code===x.book);if(b){setBook(b);setChapter(x.chapter);setTab('read',true)}}}><CalendarDays/><span>{books.find(b=>b.code===x.book)?localBookName(books.find(b=>b.code===x.book)):x.bookName} {x.chapter}{lang==='ko'?'장':'အခန်း'}<small>{lang==='ko'?'최근 읽은 장':'နောက်ဆုံးဖတ်ရှုခဲ့သောအခန်း'}</small></span><ChevronRight/></button>)}</section> : <section className="reader options-page"><div className="menu-page-heading options-page-title"><div><span className="menu-eyebrow">{lang==='ko'?'읽기 환경':'ဖတ်ရှုမှုအပြင်အဆင်'}</span><h1>{lang==='ko'?'옵션':'ရွေးချယ်စရာများ'}</h1></div><button className="menu-return-button" onClick={()=>setTab('read')}><BookOpen size={17}/><span>{lang==='ko'?'성경으로 돌아가기':'ကျမ်းစာသို့ ပြန်သွားရန်'}</span></button></div><div className="options-card"><div className="options-card-top"><div className="options-icon"><Type size={20}/></div><div><div className="options-section-title">{lang==='ko'?'본문 글자 크기':'ကျမ်းစာစာလုံးအရွယ်အစား'}</div><p>{lang==='ko'?'눈에 편한 크기로 조절하세요.':'သက်တောင့်သက်သာ ဖတ်နိုင်သော အရွယ်ကို ရွေးပါ။'}</p></div></div><div className="font-size-controls"><button aria-label="글자 작게" onClick={()=>changeFont(Math.max(9,fontSize-1))}>A−</button><div className="font-size-current"><strong>{fontSize}</strong><small>pt</small></div><button aria-label="글자 크게" onClick={()=>changeFont(Math.min(32,fontSize+1))}>A+</button><button className="font-reset" onClick={()=>changeFont(11)}>{lang==='ko'?'기본값':'ပုံမှန်'}</button></div><div className="font-preview-label">{lang==='ko'?'글자 크기 미리보기':'စာလုံးအရွယ် နမူနာ'}</div><div className="font-preview" style={{fontSize:`${fontSize}pt`}}><span className="font-preview-verse">1</span>{lang==='ko'?'태초에 하나님이 천지를 창조하시니라.':'အစအဦး၌ ဘုရားသခင်သည် ကောင်းကင်နှင့် မြေကြီးကို ဖန်ဆင်းတော်မူ၏။'}</div><p className="font-preview-caption">{lang==='ko'?'실제 성경 본문에 적용되는 크기입니다.':'ကျမ်းစာဖတ်ရှုရာတွင် ဤအရွယ်အစားကို အသုံးပြုမည်။'}</p></div><div className="options-group"><div className="options-group-heading">{lang==='ko'?'오프라인 성경':'အင်တာနက်မလိုသော ကျမ်းစာ'}</div>
+    </section> : tab==='saved' ? <section className="reader"><div className="menu-page-heading"><div><span className="menu-eyebrow">{lang==='ko'?'내 말씀':'ကျွန်ုပ်၏ကျမ်းစာ'}</span><h1>{lang==='ko'?'저장한 구절':'သိမ်းထားသောကျမ်းပိုဒ်'}</h1></div><button className="menu-return-button" onClick={()=>setTab('read')}><BookOpen size={17}/><span>{lang==='ko'?'성경으로 돌아가기':'ကျမ်းစာသို့ ပြန်သွားရန်'}</span></button></div>{bookmarks.length===0?<p className="empty-state">{lang==='ko'?'아직 저장한 구절이 없습니다. 본문 오른쪽 북마크를 눌러 저장하세요.':'သိမ်းထားသောကျမ်းပိုဒ် မရှိသေးပါ။'}</p>:bookmarks.map(x=><button className="book-result" key={x.key} onClick={()=>{const b=books.find(y=>y.code===x.book);if(b){openSearchResult({...x,book:b},primaryVersion)}}}><Bookmark/><span>{books.find(b=>b.code===x.book)?localBookName(books.find(b=>b.code===x.book)):x.bookName} {x.chapter}:{x.verse}<small>{x.text}</small></span><ChevronRight/></button>)}</section> : tab==='history' ? <section className="reader"><div className="menu-page-heading"><div><span className="menu-eyebrow">{lang==='ko'?'읽기 기록':'ဖတ်ရှုမှုမှတ်တမ်း'}</span><h1>{lang==='ko'?'최근 읽은 말씀':'ဖတ်ရှုခဲ့သောမှတ်တမ်း'}</h1></div><button className="menu-return-button" onClick={()=>setTab('read')}><BookOpen size={17}/><span>{lang==='ko'?'성경으로 돌아가기':'ကျမ်းစာသို့ ပြန်သွားရန်'}</span></button></div>{history.length===0?<p className="empty-state">{lang==='ko'?'읽은 기록이 없습니다.':'မှတ်တမ်းမရှိသေးပါ။'}</p>:history.map((x,i)=><button className="book-result" key={x.book+':'+x.chapter} onClick={()=>{const b=books.find(y=>y.code===x.book);if(b){setBook(b);setChapter(x.chapter);setTab('read',true)}}}><CalendarDays/><span>{books.find(b=>b.code===x.book)?localBookName(books.find(b=>b.code===x.book)):x.bookName} {x.chapter}{lang==='ko'?'장':'အခန်း'}<small>{lang==='ko'?'최근 읽은 장':'နောက်ဆုံးဖတ်ရှုခဲ့သောအခန်း'}</small></span><ChevronRight/></button>)}</section> : <section className="reader options-page"><div className="menu-page-heading options-page-title"><div><span className="menu-eyebrow">{lang==='ko'?'읽기 환경':'ဖတ်ရှုမှုအပြင်အဆင်'}</span><h1>{lang==='ko'?'옵션':'ရွေးချယ်စရာများ'}</h1></div><button className="menu-return-button" onClick={()=>setTab('read')}><BookOpen size={17}/><span>{lang==='ko'?'성경으로 돌아가기':'ကျမ်းစာသို့ ပြန်သွားရန်'}</span></button></div><div className="options-card"><div className="options-card-top"><div className="options-icon"><Type size={20}/></div><div><div className="options-section-title">{lang==='ko'?'본문 글자 크기':'ကျမ်းစာစာလုံးအရွယ်အစား'}</div><p>{lang==='ko'?'눈에 편한 크기로 조절하세요.':'သက်တောင့်သက်သာ ဖတ်နိုင်သော အရွယ်ကို ရွေးပါ။'}</p></div></div><div className="font-size-controls"><button aria-label="글자 작게" onClick={()=>changeFont(Math.max(9,fontSize-1))}>A−</button><div className="font-size-current"><strong>{fontSize}</strong><small>pt</small></div><button aria-label="글자 크게" onClick={()=>changeFont(Math.min(32,fontSize+1))}>A+</button><button className="font-reset" onClick={()=>changeFont(11)}>{lang==='ko'?'기본값':'ပုံမှန်'}</button></div><div className="font-preview-label">{lang==='ko'?'글자 크기 미리보기':'စာလုံးအရွယ် နမူနာ'}</div><div className="font-preview" style={{fontSize:`${fontSize}pt`}}><span className="font-preview-verse">1</span>{lang==='ko'?'태초에 하나님이 천지를 창조하시니라.':'အစအဦး၌ ဘုရားသခင်သည် ကောင်းကင်နှင့် မြေကြီးကို ဖန်ဆင်းတော်မူ၏။'}</div><p className="font-preview-caption">{lang==='ko'?'실제 성경 본문에 적용되는 크기입니다.':'ကျမ်းစာဖတ်ရှုရာတွင် ဤအရွယ်အစားကို အသုံးပြုမည်။'}</p></div><div className="options-group"><div className="options-group-heading">{lang==='ko'?'오프라인 성경':'အင်တာနက်မလိုသော ကျမ်းစာ'}</div>
   <div style={{padding:'11px 15px 16px',display:'grid',gap:13}}>
     <div role="status" style={{fontSize:12,lineHeight:1.65,fontWeight:650,color:offlineAppReady?'#237847':'#a45c21'}}>{offlineAppReady?(lang==='ko'?'앱 첫 화면 오프라인 준비 완료':'အက်ပ်အော့ဖ်လိုင်း အသင့်ဖြစ်ပါပြီ'):(lang==='ko'?'앱 오프라인 실행 파일 확인 중 · 인터넷 연결 후 앱을 다시 열어 주세요.':'အင်တာနက်ချိတ်ဆက်ပြီး အက်ပ်ကို ပြန်ဖွင့်ပါ။')}</div>
     <p style={{margin:0,fontSize:12,color:'var(--muted)',lineHeight:1.6}}>{lang==='ko'?'원하는 역본을 기기에 저장하면 인터넷 없이 읽을 수 있습니다. Wi-Fi에서 처음 다운로드하는 것을 권장합니다.':'လိုချင်သော ကျမ်းစာဘာသာပြန်ကို ဖုန်းတွင် သိမ်းထားပြီး အင်တာနက်မရှိဘဲ ဖတ်နိုင်ပါသည်။ Wi-Fi ဖြင့် ဒေါင်းလုဒ်လုပ်ရန် အကြံပြုပါသည်။'}</p>
+    <label style={{display:'flex',alignItems:'center',gap:8,fontSize:13}}>
+      <input type="checkbox" checked={saveData} onChange={e=>changeSaving(e.target.checked)}/>
+      {lang==='ko'?'검색 데이터 절약 · 저장된 책만 검색':'ဒေတာချွေတာရန် · သိမ်းပြီးသောကျမ်းများသာ ရှာမည်'}
+    </label>
     {offlineError.storage&&<p role="alert" style={{fontSize:12,color:'#b34949',margin:0}}>{offlineError.storage}</p>}
     {offlineVersions.map(item=><div key={item.id} style={{display:'grid',gap:8,padding:'12px 0',borderBottom:'1px solid var(--line)'}}>
       <strong style={{fontSize:13}}>{item.label}</strong>
@@ -846,7 +892,10 @@ export default function App() {
       </button>
     </div>)}
     <p style={{margin:0,fontSize:11,color:'var(--muted)',lineHeight:1.6}}>{lang==='ko'?'저장된 성경과 메모는 이 기기에 보관됩니다. 저장 공간을 확보하고 홈 화면에 앱을 추가하면 오프라인 실행이 더 편리합니다.':'ကျမ်းစာနှင့် မှတ်စုများကို ဤစက်တွင် သိမ်းထားပါသည်။ နေရာလွတ်ရှိရန် စစ်ဆေးပါ။'}</p>
-  </div></div><div className="options-group"><div className="options-group-heading">{lang==='ko'?'앱 언어':'အက်ပ်ဘာသာစကား'}</div><div className="option-language-picker"><button className={lang==='ko'?'active':''} onClick={()=>changeLang('ko')} aria-pressed={lang==='ko'}>한국어</button><button className={lang==='my'?'active':''} onClick={()=>changeLang('my')} aria-pressed={lang==='my'}>မြန်မာ</button></div></div><div className="options-group"><div className="options-group-heading">{lang==='ko'?'읽기 환경':'ဖတ်ရှုမှုအပြင်အဆင်'}</div>{!installed&&<button className="option-row" onClick={()=>{setInstallHelp(false);setShowInstall(true)}}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'앱 설치':'အက်ပ် ထည့်သွင်းရန်'}</strong><small>{lang==='ko'?'홈 화면에 Kyanza 추가':'ပင်မမျက်နှာပြင်တွင် Kyanza ထည့်ရန်'}</small></span><span className="option-chevron">›</span></button>}<button className="option-row" onClick={()=>setDark(!dark)}><span className="option-row-icon">{dark?<Moon size={18}/>:<Sun size={18}/>}</span><span className="option-row-copy"><strong>{lang==='ko'?'화면 테마':'မျက်နှာပြင်ပုံစံ'}</strong><small>{lang==='ko'?'밝게 또는 어둡게':'အလင်း သို့မဟုတ် အမှောင်'}</small></span><span className="option-status">{dark?(lang==='ko'?'다크':'အမှောင်'):(lang==='ko'?'라이트':'အလင်း')}</span></button><button className="option-row" onClick={()=>setShowVersions(true)}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'성경 번역본':'ကျမ်းစာဘာသာပြန်'}</strong><small>{lang==='ko'?'읽을 역본과 함께 보기 설정':'ဖတ်မည့်ဘာသာပြန်ကို ရွေးချယ်ရန်'}</small></span><span className="option-chevron">›</span></button></div></section>}
+  </div></div>
+  <Backup ko={lang==='ko'} records={{notes:verseNotes,bookmarks,highlights:marked}} allNotes={collectNotes}
+    apply={next=>{setVerseNotes(next.notes);setBookmarks(next.bookmarks);setMarked(next.highlights)}}/>
+  <div className="options-group"><div className="options-group-heading">{lang==='ko'?'앱 언어':'အက်ပ်ဘာသာစကား'}</div><div className="option-language-picker"><button className={lang==='ko'?'active':''} onClick={()=>changeLang('ko')} aria-pressed={lang==='ko'}>한국어</button><button className={lang==='my'?'active':''} onClick={()=>changeLang('my')} aria-pressed={lang==='my'}>မြန်မာ</button></div></div><div className="options-group"><div className="options-group-heading">{lang==='ko'?'읽기 환경':'ဖတ်ရှုမှုအပြင်အဆင်'}</div>{!installed&&<button className="option-row" onClick={()=>{setInstallHelp(false);setShowInstall(true)}}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'앱 설치':'အက်ပ် ထည့်သွင်းရန်'}</strong><small>{lang==='ko'?'홈 화면에 Kyanza 추가':'ပင်မမျက်နှာပြင်တွင် Kyanza ထည့်ရန်'}</small></span><span className="option-chevron">›</span></button>}<button className="option-row" onClick={()=>setDark(!dark)}><span className="option-row-icon">{dark?<Moon size={18}/>:<Sun size={18}/>}</span><span className="option-row-copy"><strong>{lang==='ko'?'화면 테마':'မျက်နှာပြင်ပုံစံ'}</strong><small>{lang==='ko'?'밝게 또는 어둡게':'အလင်း သို့မဟုတ် အမှောင်'}</small></span><span className="option-status">{dark?(lang==='ko'?'다크':'အမှောင်'):(lang==='ko'?'라이트':'အလင်း')}</span></button><button className="option-row" onClick={()=>setShowVersions(true)}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'성경 번역본':'ကျမ်းစာဘာသာပြန်'}</strong><small>{lang==='ko'?'읽을 역본과 함께 보기 설정':'ဖတ်မည့်ဘာသာပြန်ကို ရွေးချယ်ရန်'}</small></span><span className="option-chevron">›</span></button></div></section>}
 <nav className="bottom-nav">{tabIds.map((id,i)=>{const Icon=navIcons[i];return <button key={id} className={tab===id?'nav-item selected':'nav-item'} onClick={()=>setTab(id)}><Icon size={20}/><span>{t.tabs[i]}</span></button>})}<button className={tab==='worship'?'nav-item selected':'nav-item'} aria-current={tab==='worship'?'page':undefined} onClick={()=>setTab('worship')}><Music2 size={20}/><span>{lang==='ko'?'찬송가':'သီချင်း'}</span></button></nav>
     {showNavigator&&<div className="overlay navigator-overlay" onClick={()=>setShowNavigator(false)}><div className="navigator-modal" onClick={e=>e.stopPropagation()}><div className="navigator-head"><h2>{lang==='ko'?'성경 위치 선택':'ကျမ်းစာအုပ်၊ အခန်းနှင့် အငယ် ရွေးချယ်ရန်'}</h2><button onClick={()=>setShowNavigator(false)}><X/></button></div><div className="navigator-columns"><section className="navigator-books"><div className="navigator-section-label">{lang==='ko'?'성경':'ကျမ်းစာ'}</div>{books.map(b=><button key={b.code} className={book.code===b.code?'navigator-book selected':'navigator-book'} onClick={()=>{setBook(b);setChapter(1);setNavChapter(1)}}><span>{localBookName(b)}</span><small>{b.en}</small></button>)}</section><section className="navigator-chapters"><div className="navigator-section-label">{lang==='ko'?'장':'အခန်း'}</div>{Array.from({length:book.chapters},(_,i)=>i+1).map(n=><button key={n} className={navChapter===n?'navigator-number selected':'navigator-number'} onClick={()=>setNavChapter(n)}>{n} {lang==='ko'?'장':'အခန်း'}</button>)}</section><section className="navigator-verses"><div className="navigator-section-label">{lang==='ko'?'절':'အငယ်'}</div>{Array.from({length:Math.max(1,...((primaryVersion==='my'?burmeseBook:primaryVersion==='kjv'?kjvBook:primaryVersion==='niv'?nivBook:koreanBook)?.chapters?.[navChapter]||[]).map(v=>Number(String(v.number).split('-').pop())||0))},(_,i)=>i+1).map(n=><button key={n} className={selectedVerse===n?"navigator-number selected":"navigator-number"} onClick={()=>{setChapter(navChapter);setSelectedVerse(n);setShowNavigator(false);setTimeout(()=>document.getElementById('verse-'+n)?.scrollIntoView({behavior:'smooth',block:'start'}),120)}}>{n} {lang==='ko'?'절':'ပိုဒ်'}</button>)}</section></div><div className="navigator-current"><strong>{bookTitle} {navChapter}{lang==='ko'?'장':' အခန်း'}</strong><button onClick={()=>{setChapter(navChapter);setShowNavigator(false)}}>{lang==='ko'?'이 장 열기':'အခန်းဖွင့်ရန်'}</button></div></div></div>}
     {showVersions&&<div className="overlay version-overlay" onClick={()=>setShowVersions(false)}><div className="version-modal" onClick={e=>e.stopPropagation()}><div className="version-modal-head"><h2>{lang==='ko'?'성경 역본 선택':'ကျမ်းစာဘာသာပြန် ရွေးချယ်ရန်'}</h2><button onClick={()=>setShowVersions(false)} aria-label="닫기"><X/></button></div><div className="version-columns"><section className="version-column"><h3>{lang==='ko'?'기본 역본':'အဓိကဘာသာပြန်'}</h3>{[{id:'my',label:'Judson Burmese'},{id:'kjv',label:'King James Version (KJV)'},{id:'niv',label:'New International Version (NIV)'},{id:'ko',label:'개역개정'}].map(v=><button key={v.id} className={primaryVersion===v.id?'version-option chosen':'version-option'} onClick={()=>{setVersion('primary',v.id);setShowVersions(false)}}><span>{v.label}</span>{primaryVersion===v.id&&<Check size={20}/>}</button>)}</section><section className="version-column"><h3>{lang==='ko'?'두 번째 역본':'ဒုတိယဘာသာပြန်'}</h3><button className={!compare?'version-option chosen':'version-option'} onClick={()=>{setCompare(false);localStorage.setItem('bible-compare','false');setShowVersions(false)}}><span>{lang==='ko'?'선택 안 함':'မရွေးချယ်ပါ'}</span>{!compare&&<Check size={20}/>}</button>{[{id:'my',label:'Judson Burmese'},{id:'kjv',label:'King James Version (KJV)'},{id:'niv',label:'New International Version (NIV)'},{id:'ko',label:'개역개정'}].map(v=><button key={v.id} className={compare&&secondaryVersion===v.id?'version-option chosen':'version-option'} onClick={()=>{setVersion('secondary',v.id);setCompare(true);localStorage.setItem('bible-compare','true');setShowVersions(false)}}><span>{v.label}</span>{compare&&secondaryVersion===v.id&&<Check size={20}/>}</button>)}</section></div></div></div>}

@@ -1,3 +1,4 @@
+import { isSaved, loadCatalog, readScore, savedPaths, saveScore } from './data/savedWorship.js'
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Search, Grid2X2 } from 'lucide-react'
 import { findItems } from './data/worshipSearch.js'
@@ -28,13 +29,10 @@ const labels = ko ? {
   return labels
 }
 
-async function load(path, signal, cache='no-store') {
-  const response=await fetch('/worship/'+path,{signal,cache})
-  if(!response.ok) throw Error('Unavailable')
-  return response
-}
-
-function Scan({item, label, t, zoom, recent}) {
+function Scan({item, label, t, zoom, recent, saved, toggle, ko}) {
+  const [saving,setSaving]=useState(false)
+  const [saveError,setSaveError]=useState(false)
+  const [ready,setReady]=useState(false)
   const [url,setUrl]=useState('')
   const [failed,setFailed]=useState(false)
   const path=item.url
@@ -42,7 +40,7 @@ function Scan({item, label, t, zoom, recent}) {
     const controller=new AbortController()
     let objectUrl
     async function open(){
-      const blob=recent.get(path) || await load(path,controller.signal).then(response=>response.blob())
+      const blob=recent.get(path) || await readScore(path,controller.signal)
       if(controller.signal.aborted)return
       if(!blob.type.startsWith('image/'))throw Error('Image unavailable')
       objectUrl=URL.createObjectURL(blob)
@@ -57,9 +55,22 @@ function Scan({item, label, t, zoom, recent}) {
       if(objectUrl)URL.revokeObjectURL(objectUrl)
     }
   },[path,recent])
-  if(failed||!url)return <p role="status">{failed?t.imageError:t.loading}</p>
-  return <div className="w-scan"><img src={url} alt={label} decoding="async" style={{width:zoom?'180%':'100%'}}
-    onError={()=>{recent.delete(path);setFailed(true)}}/></div>
+  if(failed||!url)return <p role="status">{failed&&!navigator.onLine
+    ?(ko?'저장되지 않은 페이지입니다. 온라인에서 열어 저장하세요.':'မသိမ်းရသေးပါ။ အင်တာနက်ချိတ်ဆက်ပြီး သိမ်းပါ။')
+    :failed?t.imageError:t.loading}</p>
+  async function update(){
+    setSaving(true);setSaveError(false)
+    try{await toggle(item,saved?null:recent.get(path))}
+    catch{setSaveError(true)}
+    finally{setSaving(false)}
+  }
+  return <>
+    <button type="button" className="menu-return-button save-score" disabled={!ready||saving} aria-pressed={saved} onClick={update}>
+      {saving?'…':saved?(ko?'오프라인 저장 해제':'သိမ်းထားမှု ဖယ်ရန်'):(ko?'오프라인 저장':'အော့ဖ်လိုင်း သိမ်းရန်')}
+    </button>
+    {saveError&&<p role="alert">{ko?'저장 공간을 확인하고 다시 시도하세요.':'နေရာလွတ် စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။'}</p>}
+    <div className="w-scan"><img onLoad={()=>setReady(true)} src={url} alt={label} decoding="async" style={{width:zoom?'180%':'100%'}}
+    onError={()=>{recent.delete(path);setFailed(true)}}/></div></>
 }
 
 function Titles({item,ko}) {
@@ -97,6 +108,12 @@ export default function Worship({lang,onReturn}) {
   const ko=lang==='ko'
   const t=translations(ko)
   const [catalog,setCatalog]=useState(null)
+  const [saved,setSaved]=useState(new Set())
+  const [savedOnly,setSavedOnly]=useState(false)
+  async function toggle(item,blob){
+    await saveScore(item.url,blob,catalog)
+    setSaved(await savedPaths())
+  }
   const [section,setSection]=useState('hymns')
   const [value,setValue]=useState('')
   const [index,setIndex]=useState(-1)
@@ -120,14 +137,19 @@ export default function Worship({lang,onReturn}) {
   const prompt=hymns||koreanCatalog?t.hymnNumber:t.readingPage
   const searching=!!value.trim()
   const results=useMemo(()=>{
+    if(savedOnly){
+      const indices=searching?findItems(list,value,koreanCatalog):list.map((_,i)=>i)
+      return indices.filter(i=>isSaved(saved,list[i]))
+    }
     if(searching)return findItems(list,value,koreanCatalog)
     if(matched||koreanCatalog)return list.flatMap((item,i)=>item.additional?[]:[i])
     return []
-  },[list,value,searching,koreanCatalog,matched])
+  },[list,value,searching,koreanCatalog,matched,saved,savedOnly])
   const label=current && (t[section]+' '+format.format(current.number)+(ko?(hymns||koreanCatalog?'장':'쪽'):'')+(current.additional?' · '+t.extra:''))
   useEffect(()=>{
     const controller=new AbortController()
-    load('compact/catalog.json',controller.signal).then(res=>res.json()).then(data=>{
+    savedPaths().then(paths=>{if(!controller.signal.aborted)setSaved(paths)})
+    loadCatalog(controller.signal).then(data=>{
       if(!controller.signal.aborted)setCatalog(data)
     }).catch(()=>{if(!controller.signal.aborted)setCatalog(false)})
     return ()=>controller.abort()
@@ -141,7 +163,7 @@ export default function Worship({lang,onReturn}) {
   function openMyanmar(i) {
     setMatchedOnly(false)
     setCandidates(false)
-    setSection('hymns')
+    setSection('hymns');setSavedOnly(false)
     setValue('')
     choose(i)
   }
@@ -171,6 +193,10 @@ export default function Worship({lang,onReturn}) {
       <input type="checkbox" checked={candidates} onChange={e=>{setCandidates(e.target.checked);choose(-1)}}/>
       {ko?'영문 제목으로 추정한 후보만 보기':'အင်္ဂလိပ်ခေါင်းစဉ်ဖြင့် ခန့်မှန်းထားသော သီချင်းများသာ ပြရန်'}
     </label>}
+    {!current&&<label className="saved-only">
+      <input type="checkbox" checked={savedOnly} onChange={e=>{setSavedOnly(e.target.checked);choose(-1)}}/>
+      {ko?'이 목록에서 저장한 악보·교독문만 보기':'သိမ်းထားသော စာမျက်နှာများသာ ပြရန်'}
+    </label>}
     <form onSubmit={submit} className="w-find">
       <label><Search size={18}/><input type="search" enterKeyHint="search" maxLength={128} autoComplete="off" aria-label={prompt} placeholder={prompt} value={value} onChange={e=>{setValue(e.target.value);setIndex(-1)}}/></label>
       <button disabled={!list.length||!value.trim()}>{results.length===1?t.open:ko?'검색':'ရှာရန်'}</button>
@@ -179,18 +205,18 @@ export default function Worship({lang,onReturn}) {
       <>
         <div className="w-tools">
           <button aria-label={ko?'번호 목록':'စာရင်း'} onClick={()=>choose(-1)}><Grid2X2 size={18}/></button>
-          <button aria-label={koreanCatalog?(ko?'이전 곡':'ရှေ့သီချင်း'):t.previous} disabled={!index} onClick={()=>choose(index-1)}><ChevronLeft size={20}/></button>
+          <button aria-label={koreanCatalog?(ko?'이전 곡':'ရှေ့သီချင်း'):t.previous} disabled={savedOnly?results.indexOf(index)<=0:!index} onClick={()=>choose(savedOnly?results[results.indexOf(index)-1]:index-1)}><ChevronLeft size={20}/></button>
           <strong aria-live="polite">{label}</strong>
-          <button aria-label={koreanCatalog?(ko?'다음 곡':'နောက်သီချင်း'):t.next} disabled={index===list.length-1} onClick={()=>choose(index+1)}><ChevronRight size={20}/></button>
+          <button aria-label={koreanCatalog?(ko?'다음 곡':'နောက်သီချင်း'):t.next} disabled={savedOnly?results.indexOf(index)<0||results[results.length-1]===index:index===list.length-1} onClick={()=>choose(savedOnly?results[results.indexOf(index)+1]:index+1)}><ChevronRight size={20}/></button>
           <button aria-label={t.zoom} aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?<ZoomOut size={19}/>:<ZoomIn size={19}/>}</button>
         </div>
         <div className="w-summary">{koreanCatalog?<KoreanTitle item={current}/>:<Titles item={current} ko={ko}/>}
           {searching&&<button type="button" onClick={()=>setIndex(-1)}>{ko?'검색 결과로':'ရှာဖွေမှုရလဒ်များ'}</button>}
         </div>
         {koreanCatalog&&<KoreanLinks item={current} hymns={catalog.hymns} onOpen={openMyanmar} ko={ko} format={format}/>}
-        <Scan recent={recent} key={current.url+imageAttempt} item={current} label={koreanCatalog?`${label} ${current.title}`:label} zoom={zoom} t={t}/>
+        <Scan ko={ko} saved={isSaved(saved,current)} toggle={toggle} recent={recent} key={current.url+imageAttempt} item={current} label={koreanCatalog?`${label} ${current.title}`:label} zoom={zoom} t={t}/>
         {koreanCatalog&&<p className="w-score-credit">{ko?'악보·가사 제공 · 한국찬송가공회':'သံစဉ်နှင့် သီချင်းစာသား · 한국찬송가공회'}</p>}
-      </>:(searching||matched||koreanCatalog)?<div className="w-results">
+      </>:(savedOnly||searching||matched||koreanCatalog)?<div className="w-results">
         {matched&&!searching&&<p className="w-hint">{ko?(candidates?'영문 제목이 비슷한 곡입니다. 곡조가 다를 수 있습니다.':'악보의 한글 필기 기준입니다. 검색 예시 475 · 새305 · 통405'):(candidates?'သံစဉ် ကွဲနိုင်ပါသည်။':'လက်ရေးမှတ်ချက်အရ စီထားသည်။ ၄၇၅ · KR305 · OLD405')}</p>}
         {koreanCatalog&&!searching&&<p className="w-hint">{ko?'새찬송가 1–645장 · 검색 예시 305, 나 같은 죄인, 통405':'ကိုရီးယားဓမ္မသီချင်း ၁–၆၄၅ · ၃၀၅၊ ခေါင်းစဉ် သို့မဟုတ် OLD405 ဖြင့် ရှာနိုင်သည်။'}</p>}
         <p role="status">{(matched||koreanCatalog)&&!searching?(ko?'총 '+results.length+'곡':format.format(results.length)+' ပုဒ်'):results.length?(ko?'검색 결과 '+results.length+'건':'ရလဒ် '+format.format(results.length)):(ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။')}</p>

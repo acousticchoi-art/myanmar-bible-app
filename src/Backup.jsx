@@ -1,0 +1,50 @@
+import { useState } from 'react'
+import { makeBackup, mergeBackup, parseBackup, writeRecords } from './data/backup.js'
+
+export default function Backup({ko,records,allNotes,apply}){
+  const [incoming,setIncoming]=useState(null)
+  const [message,setMessage]=useState('')
+  function download(){
+    try{
+      const backup=makeBackup(allNotes(),records.bookmarks,records.highlights)
+      const link=document.createElement('a')
+      link.href=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}))
+      link.download='kyanza-'+new Date().toISOString().slice(0,10)+'.json'
+      link.click()
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+      setMessage(ko?'다운로드한 파일을 안전한 곳에 보관하세요.':'ဖိုင်ကို လုံခြုံသောနေရာတွင် သိမ်းပါ။')
+    }catch{setMessage(ko?'백업 파일을 만들지 못했습니다.':'ဖိုင်ပြုလုပ်၍ မရပါ။')}
+  }
+  async function choose(event){
+    const file=event.target.files[0]
+    if(!file)return
+    event.target.value=''
+    setIncoming(null);setMessage('')
+    try{
+      if(file.size>32*1024*1024)throw Error()
+      setIncoming(parseBackup(await file.text()))
+    }catch{setMessage(ko?'올바른 Kyanza 백업 파일을 선택하세요.':'မှန်ကန်သော Kyanza ဖိုင်ကို ရွေးပါ။')}
+  }
+  function restore(){
+    try{
+      const next=mergeBackup(records,incoming,allNotes())
+      writeRecords(localStorage,next)
+      apply(next);setIncoming(null)
+      setMessage(ko?'기존 기록을 유지하고 복원했습니다.':'မူလမှတ်တမ်းများကို ထိန်းထားပြီး ပြန်လည်ထည့်သွင်းပြီးပါပြီ။')
+    }catch{setMessage(ko?'복원하지 못했습니다. 저장 공간을 확인하세요.':'ပြန်လည်ထည့်၍မရပါ။ နေရာလွတ် စစ်ဆေးပါ။')}
+  }
+  return <div className="options-group backup-panel">
+    <div className="options-group-heading">{ko?'개인 기록 백업':'မှတ်တမ်းများ အရန်သိမ်းရန်'}</div>
+    <div style={{padding:14,display:'grid',gap:10,fontSize:13,lineHeight:1.7}}>
+      <span>{ko?'메모, 북마크, 형광펜을 이 기기에 JSON 파일로 저장합니다. 파일은 암호화되지 않습니다.':'မှတ်စု၊ မှတ်သားချက်နှင့် အရောင်ခြယ်ထားချက်များကို စကားဝှက်မပါသော JSON ဖိုင်အဖြစ် သိမ်းပါမည်။'}</span>
+      <button className="menu-return-button" onClick={download}>{ko?'백업 파일 저장':'အရန်ဖိုင် သိမ်းရန်'}</button>
+      <label>{ko?'복원할 파일 선택':'ပြန်ထည့်မည့်ဖိုင် ရွေးရန်'}<input type="file" accept=".json,application/json" style={{display:'block',maxWidth:'100%',marginTop:6}} onChange={choose}/></label>
+      {incoming&&<>
+        <span>{ko?'메모':'မှတ်စု'} {incoming.notes.length} · {ko?'북마크':'မှတ်သားချက်'} {incoming.bookmarks.length} · {ko?'형광펜':'အရောင်ခြယ်'} {incoming.highlights.length}</span>
+        <button className="menu-return-button" onClick={restore}>{ko?'기존 기록에 합치기':'မူလမှတ်တမ်းများနှင့် ပေါင်းရန်'}</button>
+        <button className="menu-return-button" onClick={()=>setIncoming(null)}>{ko?'취소':'ပယ်ဖျက်ရန်'}</button>
+      </>}
+      {message&&<span role="status">{message}</span>}
+    </div>
+  </div>
+}

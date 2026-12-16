@@ -85,3 +85,21 @@ test('failed KJV downloads are shared and Korean books fail independently', asyn
     assert.deepEqual(report.groups.map(group=>group.missing.length),[4,4])
   }
 })
+
+test('automatic search chooses just the query language or the selected English version',()=>{
+  assert.deepEqual(searchVersions('ဘုရား','ko','auto'),['my'])
+  assert.deepEqual(searchVersions('사랑','my','auto'),['ko'])
+  assert.deepEqual(searchVersions('hope','niv','auto'),['niv'])
+  assert.deepEqual(searchVersions('hope','my','auto'),['kjv'])
+  assert.deepEqual(searchVersions('100','ko','auto'),['ko'])
+})
+
+test('saved-only search never calls network loaders when storage is unavailable',async()=>{
+  let requests=0,report
+  const versions=['my','ko','kjv','niv']
+  const loaders=Object.fromEntries(versions.map(v=>[v,()=>{requests++;return sample}]))
+  await searchBible({books,loaders,versions,savedOnly:true,query:'test',signal:new AbortController().signal,onUpdate:r=>{report=r}})
+  assert.equal(requests,0)
+  assert.equal(report.completed,4)
+  assert.ok(report.groups.every(g=>g.missing.length===books.length))
+})

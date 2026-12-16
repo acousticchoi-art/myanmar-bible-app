@@ -1,12 +1,20 @@
+import { getSavedBibleCodes, readOfflineBible } from './offlineBible.js'
+
 export function normalizeSearch(value, version) {
-  const clean = String(value || '').normalize('NFC').toLowerCase().replace(/[\u200b-\u200d\ufeff]/g, '').trim()
-  return version === 'my' || version === 'ko' ? clean.replace(/\s+/g, '') : clean.replace(/\s+/g, ' ')
+  const clean = String(value || '').normalize('NFC').toLowerCase()
+  if (version === 'my' || version === 'ko') return clean.replace(/[\s\u200b-\u200d]+/g, '')
+  return clean.replace(/[\u200b-\u200d\ufeff]/g, '').trim().replace(/\s+/g, ' ')
 }
 
 export function searchVersions(query, primary, scope) {
-  if (scope !== 'all') return [scope]
+  if (scope !== 'all' && scope !== 'auto') return [scope]
   const preferred = /[\u1000-\u109f\uaa60-\uaa7f\ua9e0-\ua9ff]/u.test(query) ? ['my']
     : /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u.test(query) ? ['ko'] : ['kjv', 'niv']
+  if (scope === 'auto') {
+    if (preferred.length === 1) return preferred
+    if (/\p{Script=Latin}/u.test(query)) return [primary === 'niv' ? 'niv' : 'kjv']
+    return [primary]
+  }
   return [...new Set([...preferred, primary, 'my', 'ko', 'kjv', 'niv'])]
 }
 
@@ -49,7 +57,7 @@ function scanBook(group, book, data, query) {
   else group.checked++
 }
 
-export async function searchBible({ books, versions, loaders, query, signal, onUpdate }) {
+export async function searchBible({ books, versions, loaders, query, signal, onUpdate, savedOnly=false }) {
   const completed = []
   let progress = 0
   for (const version of versions) {
@@ -58,17 +66,26 @@ export async function searchBible({ books, versions, loaders, query, signal, onU
     if (!needle) return
     const group = { version, matches: [], total: 0, checked: 0, missing: [] }
     // Only KJV has one shared source for every book.
-    const width = version === 'kjv' ? 1 : 3
+    const local = savedOnly || globalThis.navigator?.onLine === false
+    const saved = local ? await getSavedBibleCodes(version).catch(()=>new Set()) : null
+    const load = (book,options) => {
+      if (saved && !saved.has(book.code)) return null
+      if (local || globalThis.navigator?.onLine === false) return readOfflineBible(version,book.code)
+      return loaders[version](book,options)
+    }
+    const width = local || version === 'kjv' || globalThis.navigator?.deviceMemory <= 2 ? 1 : 3
     const options = { signal, failedSources: new Set() }
     let lastUpdate = performance.now()
     let shown = 0
-    for await (const { book, data } of orderedBooks(books, loaders[version], options, width)) {
+    let publishedMatches = []
+    for await (const { book, data } of orderedBooks(books, load, options, width)) {
       if (signal.aborted) return
       scanBook(group, book, data, needle)
       progress++
       if (group.checked + group.missing.length === books.length) break
       if ((!shown && group.total) || performance.now() - lastUpdate >= 120) {
-        const partial = { ...group, matches: group.matches.slice(), missing: group.missing.slice() }
+        if (publishedMatches.length !== group.matches.length) publishedMatches = group.matches.slice()
+        const partial = { ...group, matches: publishedMatches, missing: group.missing.slice() }
         onUpdate({ query, progress, completed: completed.length, groups: [...completed, partial] })
         shown = group.total
         await new Promise(resolve => setTimeout(resolve, 0))

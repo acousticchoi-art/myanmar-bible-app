@@ -1,0 +1,76 @@
+import { books } from './burmeseBible.js'
+
+const keys={notes:'bible-verse-notes-v2',bookmarks:'bible-bookmarks',highlights:'bible-highlights'}
+const format='kyanza-personal-v1'
+const chapters=new Map(books.map(b=>[b.code,b.chapters]))
+const validChapter=(book,chapter)=>chapters.has(book)&&Number.isInteger(chapter)&&chapter>0&&chapter<=chapters.get(book)
+const validVerse=v=>/^[1-9]\d{0,2}(-[1-9]\d{0,2})?$/.test(String(v)) && ['string','number'].includes(typeof v)
+function check(value){
+  if(!value)throw Error('Invalid Kyanza backup')
+}
+function clean(data){
+  check(data?.format===format && Object.keys(keys).every(k=>Array.isArray(data[k])))
+  const highlights=data.highlights.map(key=>{
+    check(typeof key==='string')
+    const [book,chapter,verse]=key.split(':')
+    check(validChapter(book,Number(chapter))&&validVerse(verse)&&key===book+':'+Number(chapter)+':'+verse)
+    return key
+  })
+  const bookmarks=data.bookmarks.map(({book,chapter,verse,bookName,text,key})=>{
+    check(validChapter(book,chapter)&&validVerse(verse)&&key===book+':'+chapter+':'+verse&&typeof text==='string')
+    return {key,book,chapter,verse,bookName:typeof bookName==='string'?bookName:book,text}
+  })
+  const notes=data.notes.map(({id,book,chapter,verses,text,createdAt,updatedAt})=>{
+    check(typeof id==='string'&&id.length>0&&validChapter(book,Number(chapter))&&typeof text==='string'&&text.trim())
+    check(Array.isArray(verses)&&verses.length&&verses.every(validVerse))
+    return {id,book,chapter:Number(chapter),verses:verses.map(String),text,
+      createdAt:Number.isFinite(createdAt)?createdAt:0,updatedAt:Number.isFinite(updatedAt)?updatedAt:0}
+  })
+  return {format,bookmarks,highlights,notes}
+}
+
+export function makeBackup(notes,bookmarks,highlights){
+  return clean({format,notes,bookmarks,highlights})
+}
+
+export function parseBackup(text){
+  return clean(JSON.parse(text))
+}
+
+// Keep both versions of edited notes. Legacy keys are exported but imported
+// as ordinary editable notes, without writing arbitrary keys from a file.
+export function mergeBackup(current, incoming, allNotes){
+  const highlights=[...new Set([...current.highlights,...incoming.highlights])]
+  const bookmarks=new Map(current.bookmarks.map(item=>[item.key,item]))
+  for(const item of incoming.bookmarks)if(!bookmarks.has(item.key))bookmarks.set(item.key,item)
+  const notes=[...current.notes]
+  const ids=new Set(allNotes.map(n=>n.id))
+  const signature=n=>JSON.stringify([n.book,Number(n.chapter),n.verses.map(String),n.text])
+  const existing=new Set(allNotes.map(signature))
+  for(const note of incoming.notes){
+    if(existing.has(signature(note)))continue
+    let id=note.id.startsWith('legacy:')?'import:'+note.id:note.id
+    while(ids.has(id))id+='-copy'
+    notes.push({...note,id})
+    ids.add(id)
+    existing.add(signature(note))
+  }
+  return {notes,bookmarks:[...bookmarks.values()],highlights}
+}
+
+export function writeRecords(storage,records){
+  const previous=new Map()
+  try {
+    for(const [field,key] of Object.entries(keys)){
+      const old=storage.getItem(key)
+      storage.setItem(key,JSON.stringify(records[field]))
+      previous.set(key,old)
+    }
+  }catch(error){
+    for(const [key,value] of previous) {
+      if(value===null)storage.removeItem(key)
+      else storage.setItem(key,value)
+    }
+    throw error
+  }
+}
