@@ -1,10 +1,59 @@
 import { alignVerses, indexChapterNotes } from './data/reader.js'
 import Worship from './Worship'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { normalizeSearch, searchBible, searchVersions } from './data/bibleSearch.js'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { books, loadBurmeseBook, loadKJVBook, loadNIVBook } from './data/burmeseBible'
 import { getSavedBibleCodes } from './data/offlineBible'
 import { loadKoreanBook } from './data/koreanBible'
 import { BookOpen, Bookmark, Headphones, Home, Search, Highlighter, NotebookPen, Share2, ChevronDown, ChevronLeft, ChevronRight, Type, Sun, Moon, X, Check, CalendarDays, Sparkles, Languages, Columns2, Copy, Music2 } from 'lucide-react'
+
+const graphemes=typeof Intl.Segmenter==='function' ? new Intl.Segmenter(undefined,{granularity:'grapheme'}) : null
+const SearchHighlight=memo(function SearchHighlight({value,rawQuery,version}){
+  const original=String(value||'')
+  const needle=normalizeSearch(rawQuery,version)
+  if(!needle)return original
+  const compact=version==='my'||version==='ko'
+  const chunks=graphemes
+    ? Array.from(graphemes.segment(original),part=>({text:part.segment,start:part.index}))
+    : Array.from(original.matchAll(/[\u1100-\u11ff]+|\P{M}\p{M}*|\p{M}+/gu),part=>({text:part[0],start:part.index}))
+  let normalized='',pendingSpace=null
+  const map=[]
+  const append=(part,range)=>{
+    normalized+=part
+    for(let i=0;i<part.length;i++)map.push(range)
+  }
+  for(const chunk of chunks){
+    const range=[chunk.start,chunk.start+chunk.text.length]
+    const clean=chunk.text.normalize('NFC').toLowerCase().replace(/[\u200b-\u200d\ufeff]/g,'')
+    for(const char of clean){
+      if(/\s/u.test(char)){
+        if(!compact&&normalized)pendingSpace=pendingSpace?[pendingSpace[0],range[1]]:range
+        continue
+      }
+      if(pendingSpace){append(' ',pendingSpace);pendingSpace=null}
+      append(char,range)
+    }
+  }
+  const ranges=[]
+  for(let from=0;;){
+    const index=normalized.indexOf(needle,from)
+    if(index<0)break
+    const start=map[index][0],end=map[index+needle.length-1][1]
+    const previous=ranges[ranges.length-1]
+    if(previous&&start<=previous[1])previous[1]=Math.max(previous[1],end)
+    else ranges.push([start,end])
+    from=index+needle.length
+  }
+  if(!ranges.length)return original
+  const parts=[];let offset=0
+  for(const [start,end] of ranges){
+    if(start>offset)parts.push(original.slice(offset,start))
+    parts.push(<mark key={start} style={{background:'#ffdb66',color:'#201600',fontWeight:800,borderRadius:3,boxDecorationBreak:'clone',WebkitBoxDecorationBreak:'clone'}}>{original.slice(start,end)}</mark>)
+    offset=end
+  }
+  if(offset<original.length)parts.push(original.slice(offset))
+  return parts
+})
 
 function formatVerseRanges(numbers) {
   const ranges = numbers.map(number => {
@@ -258,11 +307,13 @@ export default function App() {
   const [readerStarted,setReaderStarted]=useState(tab==='read')
   const readerEnabled=readerStarted&&!showSetup
   const [searchBusy,setSearchBusy]=useState(false)
-  const [searchProgress,setSearchProgress]=useState(0)
+  const [searchScope,setSearchScope]=useState('all')
+  const searchVersionCount=searchScope==='all'?4:1
+  const searchBookCount=books.length*searchVersionCount
   const [searchReport,setSearchReport]=useState(null)
   const [searchLimits,setSearchLimits]=useState({})
   const [pendingSearchJump,setPendingSearchJump]=useState(null)
-  const searchRun=useRef(0)
+  const searchController=useRef(null)
   const noteInputRef=useRef(null)
   const quoteRange=useRef({start:0,end:0})
   const readerTouch=useRef(null)
@@ -570,107 +621,33 @@ export default function App() {
   const shareVerse=async()=>{const text=bookTitle+' '+chapter+':'+selectedVerse+' '+getVerseText(selectedVerse);try{if(navigator.share)await navigator.share({text});else if(navigator.clipboard)await navigator.clipboard.writeText(text)}catch(e){}}
   const toggleBookmark=(n)=>setBookmarks(v=>{const verse=canonicalVerseNumber(n);const key=passageKey(verse);const next=v.some(x=>x.key===key)?v.filter(x=>x.key!==key):[...v,{key,book:book.code,bookName:bookTitle,chapter,verse,text:getVerseText(n)}];localStorage.setItem('bible-bookmarks',JSON.stringify(next));return next})
   const changeFont=(n)=>{setFontSize(n);localStorage.setItem('bible-font-size',String(n))}
-  const normalizeSearch=(value,version)=>{
-    const clean=String(value||'').normalize('NFC').toLowerCase().replace(/[\u200b-\u200d\ufeff]/g,'').trim()
-    return version==='my'||version==='ko'?clean.replace(/\s+/g,''):clean.replace(/\s+/g,' ')
+  useEffect(()=>{
+    if(tab!=='search')setSearchBusy(false)
+    return ()=>searchController.current?.abort()
+  },[tab])
+  const cancelSearch=()=>{
+    searchController.current?.abort()
+    setSearchBusy(false)
+    setSearchReport(null)
   }
-  const renderSearchHighlight=(value,rawQuery,version)=>{
-    const original=String(value||'')
-    const needle=normalizeSearch(rawQuery,version)
-    if(!needle)return original
-    const compact=version==='my'||version==='ko'
-    const chunks=typeof Intl.Segmenter==='function'
-      ? Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(original),part=>({text:part.segment,start:part.index}))
-      : Array.from(original.matchAll(/[\u1100-\u11ff]+|\P{M}\p{M}*|\p{M}+/gu),part=>({text:part[0],start:part.index}))
-    let normalized='',pendingSpace=null
-    const map=[]
-    const append=(part,range)=>{
-      normalized+=part
-      for(let i=0;i<part.length;i++)map.push(range)
-    }
-    for(const chunk of chunks){
-      const range=[chunk.start,chunk.start+chunk.text.length]
-      const clean=chunk.text.normalize('NFC').toLowerCase().replace(/[\u200b-\u200d\ufeff]/g,'')
-      for(const char of clean){
-        if(/\s/u.test(char)){
-          if(!compact&&normalized)pendingSpace=pendingSpace?[pendingSpace[0],range[1]]:range
-          continue
-        }
-        if(pendingSpace){append(' ',pendingSpace);pendingSpace=null}
-        append(char,range)
-      }
-    }
-    const ranges=[]
-    for(let from=0;;){
-      const index=normalized.indexOf(needle,from)
-      if(index<0)break
-      const start=map[index][0],end=map[index+needle.length-1][1]
-      const previous=ranges[ranges.length-1]
-      if(previous&&start<=previous[1])previous[1]=Math.max(previous[1],end)
-      else ranges.push([start,end])
-      from=index+needle.length
-    }
-    if(!ranges.length)return original
-    const parts=[];let offset=0
-    for(const [start,end] of ranges){
-      if(start>offset)parts.push(original.slice(offset,start))
-      parts.push(<mark key={start} style={{background:'#ffdb66',color:'#201600',fontWeight:800,borderRadius:3,boxDecorationBreak:'clone',WebkitBoxDecorationBreak:'clone'}}>{original.slice(start,end)}</mark>)
-      offset=end
-    }
-    if(offset<original.length)parts.push(original.slice(offset))
-    return parts
-  }
-  useEffect(()=>()=>{searchRun.current++},[tab])
-  const cancelSearch=()=>{searchRun.current++;setSearchBusy(false);setSearchReport(null)}
   const runBibleSearch=async event=>{
     event.preventDefault()
-    const rawQuery=search.trim()
-    if(!normalizeSearch(rawQuery,'ko')||searchBusy)return
-    const run=++searchRun.current
-    setSearchBusy(true);setSearchProgress(0);setSearchReport(null);setSearchLimits({})
-    const loaders={my:loadBurmeseBook,ko:loadKoreanBook,kjv:loadKJVBook,niv:loadNIVBook}
-    // Start with the language of the query, but search every translation.
-    const preferred=/[\u1000-\u109f\uaa60-\uaa7f\ua9e0-\ua9ff]/u.test(rawQuery)?['my']: /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u.test(rawQuery)?['ko']:['kjv','niv']
-    const versions=[...new Set([...preferred,primaryVersion,'my','ko','kjv','niv'])]
-    const groups=[];let progress=0,lastUpdate=performance.now()
-    for(const version of versions){
-      const query=normalizeSearch(rawQuery,version)
-      const matches=[];let total=0,checked=0
-      const missing=[]
-      for(const item of books){
-        if(searchRun.current!==run)return
-        try{
-          const data=await loaders[version](item)
-          if(searchRun.current!==run)return
-          if(!data?.chapters?.[1]?.length)throw new Error('Missing Bible data')
-          for(const [chapterNumber,entries] of Object.entries(data.chapters)){
-            for(const verse of entries){
-              if(query&&normalizeSearch(verse.text,version).includes(query)){
-                total++
-                if(matches.length<500)matches.push({book:item,chapter:Number(chapterNumber),verse:verse.number,text:verse.text})
-              }
-            }
-          }
-          if(Object.values(data.chapters).filter(entries=>entries?.length).length<item.chapters)missing.push(item.code)
-          else checked++
-        }catch{missing.push(item.code)}
-        if(searchRun.current!==run)return
-        progress++
-        // IndexedDB and network reads already yield. Avoid rendering every book.
-        if(performance.now()-lastUpdate>=50){
-          setSearchProgress(progress)
-          await new Promise(resolve=>setTimeout(resolve,0))
-          lastUpdate=performance.now()
-        }
-      }
-      if(searchRun.current!==run)return
-      setSearchProgress(progress)
-      groups.push({version,matches,total,checked,missing})
-      setSearchReport({query:rawQuery,groups:[...groups]})
+    const query=search.trim()
+    if(!normalizeSearch(query,'ko')||searchBusy)return
+    const controller=new AbortController()
+    searchController.current=controller
+    setSearchBusy(true);setSearchReport(null);setSearchLimits({})
+    try{
+      await searchBible({
+        books,query,signal:controller.signal,
+        versions:searchVersions(query,primaryVersion,searchScope),
+        loaders:{my:loadBurmeseBook,ko:loadKoreanBook,kjv:loadKJVBook,niv:loadNIVBook},
+        onUpdate:setSearchReport
+      })
+    }finally{
+      if(!controller.signal.aborted)setSearchBusy(false)
     }
-    if(searchRun.current===run)setSearchBusy(false)
   }
-  useEffect(()=>{if(tab!=='search')setSearchBusy(false)},[tab])
   const openSearchResult=(result,version)=>{
     setPendingSearchJump({code:result.book.code,chapter:result.chapter,verse:result.verse,version})
     setCopySelection([]);setCopyMode(false);setHasSelectedVerse(false)
@@ -806,17 +783,25 @@ export default function App() {
       <div className="reader-heading search-page-heading"><div><span className="eyebrow">{t.search}</span><h1>{t.searchTitle}</h1></div><button className="menu-return-button" onClick={()=>setTab('read')}><BookOpen size={17}/><span>{lang==='ko'?'성경으로 돌아가기':'ကျမ်းစာသို့ ပြန်သွားရန်'}</span></button></div>
       <form onSubmit={runBibleSearch} style={{display:'grid',gap:10,marginBottom:16}}>
         <input className="search-input" placeholder={t.searchPlaceholder} value={search} disabled={searchBusy} onChange={e=>{setSearch(e.target.value);setSearchReport(null)}}/>
+        <label className="version-picker">
+          <span>{lang==='ko'?'검색할 역본':'ရှာဖွေမည့် ဘာသာပြန်ကျမ်း'}</span>
+          <select disabled={searchBusy} value={searchScope} onChange={e=>{setSearchScope(e.target.value);setSearchReport(null)}} style={{fontSize:14}}>
+            <option value="all">{lang==='ko'?'전체 역본':'ဘာသာပြန်ကျမ်းအားလုံး'}</option>
+            {Object.entries(versionNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
         <button className="menu-return-button" type="submit" disabled={searchBusy||!search.trim()} style={{justifyContent:'center',minHeight:44}}><Search size={18}/>{t.search}</button>
         <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.6,margin:0}}>{lang==='ko'?'저장된 성경은 인터넷 없이 검색할 수 있습니다. 저장되지 않은 성경은 검색할 때 불러옵니다.':'သိမ်းထားသော ကျမ်းစာကို အင်တာနက်မလိုဘဲ ရှာနိုင်ပါသည်။ မသိမ်းရသေးသော ကျမ်းစာများကို ရှာဖွေစဉ် ဖွင့်ယူပါမည်။'}</p>
       </form>
-      {searchBusy&&<div className="sample-notice" role="status"><p>{lang==='ko'?'성경 본문 검색 중':'ကျမ်းစာတွင် ရှာဖွေနေသည်'} · {searchProgress}/264</p><progress value={searchProgress} max={264} style={{width:'100%'}}/><button type="button" className="menu-return-button" onClick={cancelSearch}>{lang==='ko'?'취소':'ပယ်ဖျက်ရန်'}</button></div>}
+      {searchBusy&&<div className="sample-notice" role="status"><p>{lang==='ko'?'성경 본문 검색 중':'ကျမ်းစာတွင် ရှာဖွေနေသည်'} · {searchReport?.progress||0}/{searchBookCount}</p><progress value={searchReport?.progress||0} max={searchBookCount} style={{width:'100%'}}/><button type="button" className="menu-return-button" onClick={cancelSearch}>{lang==='ko'?'취소':'ပယ်ဖျက်ရန်'}</button></div>}
       {searchReport&&<div>
-        <p role="status" style={{fontWeight:650}}>{lang==='ko'?'검색 결과':'ရှာဖွေမှုရလဒ်'} · {searchReport.groups.reduce((n,g)=>n+g.total,0).toLocaleString()} {lang==='ko'?'건':'ခု'} <small style={{color:'var(--muted)'}}>({searchReport.groups.length}/4 {lang==='ko'?'역본 검색':'ဘာသာပြန် ရှာပြီး'})</small></p>
-        {searchReport.groups.filter(g=>g.missing.length>0).map(g=><p key={g.version} className="sample-notice">{versionNames[g.version]} · {lang==='ko'?('66권 중 '+g.checked+'권 전체 검색. 일부 성경을 불러오지 못했습니다.'):('၆၆ အုပ်အနက် '+g.checked+' အုပ်ကိုသာ အပြည့်အစုံ ရှာနိုင်ခဲ့ပါသည်။')}</p>)}
-        {!searchBusy&&searchReport.groups.every(g=>g.total===0)&&<p className="empty-state">{lang==='ko'?'일치하는 구절이 없습니다.':'ကိုက်ညီသော ကျမ်းပိုဒ် မတွေ့ပါ။'}</p>}
+        <p role="status" style={{fontWeight:650}}>{lang==='ko'?'검색 결과':'ရှာဖွေမှုရလဒ်'} · {searchReport.groups.reduce((n,g)=>n+g.total,0).toLocaleString()} {lang==='ko'?'건':'ခု'} <small style={{color:'var(--muted)'}}>({searchReport.completed}/{searchVersionCount} {lang==='ko'?'역본 검색':'ဘာသာပြန် ရှာပြီး'})</small></p>
+        {searchReport.groups.slice(0,searchReport.completed).filter(g=>g.missing.length>0).map(g=><p key={g.version} className="sample-notice">{versionNames[g.version]} · {lang==='ko'?('66권 중 '+g.checked+'권 전체 검색. 일부 성경을 불러오지 못했습니다.'):('၆၆ အုပ်အနက် '+g.checked+' အုပ်ကိုသာ အပြည့်အစုံ ရှာနိုင်ခဲ့ပါသည်။')}</p>)}
+        {!searchBusy&&searchReport.completed<searchVersionCount&&<p role="status">{lang==='ko'?'중단된 검색의 일부 결과입니다.':'ရပ်ထားသော ရှာဖွေမှု၏ ရလဒ်အချို့ ဖြစ်သည်။'}</p>}
+        {!searchBusy&&searchReport.completed===searchVersionCount&&searchReport.groups.every(g=>g.total===0)&&<p className="empty-state">{lang==='ko'?'일치하는 구절이 없습니다.':'ကိုက်ညီသော ကျမ်းပိုဒ် မတွေ့ပါ။'}</p>}
         {searchReport.groups.filter(g=>g.total>0).map(group=><section key={group.version} style={{marginBottom:20}}>
           <h2 style={{fontSize:15,margin:'12px 0',lineHeight:1.5}}>{versionNames[group.version]} <small style={{color:'var(--muted)',fontWeight:400}}>· {group.total.toLocaleString()} {lang==='ko'?'구절':'ပိုဒ်'}</small></h2>
-          {group.matches.slice(0,searchLimits[group.version]||20).map(result=><button type="button" className="book-result" key={group.version+':'+result.book.code+':'+result.chapter+':'+result.verse} onClick={()=>openSearchResult(result,group.version)} style={{alignItems:'flex-start',textAlign:'start'}}><BookOpen size={18} style={{flexShrink:0}}/><span style={{minWidth:0,flex:1}}><strong>{localBookName(result.book)} {result.chapter}:{result.verse}</strong><small style={{display:'block',whiteSpace:'normal',overflow:'visible',textOverflow:'clip',lineHeight:1.7,marginTop:6}}>{renderSearchHighlight(result.text,searchReport.query,group.version)}</small></span><ChevronRight size={18} style={{flexShrink:0}}/></button>)}
+          {group.matches.slice(0,searchLimits[group.version]||20).map(result=><button type="button" className="book-result" key={group.version+':'+result.book.code+':'+result.chapter+':'+result.verse} onClick={()=>openSearchResult(result,group.version)} style={{alignItems:'flex-start',textAlign:'start'}}><BookOpen size={18} style={{flexShrink:0}}/><span style={{minWidth:0,flex:1}}><strong>{localBookName(result.book)} {result.chapter}:{result.verse}</strong><small style={{display:'block',whiteSpace:'normal',overflow:'visible',textOverflow:'clip',lineHeight:1.7,marginTop:6}}><SearchHighlight value={result.text} rawQuery={searchReport.query} version={group.version}/></small></span><ChevronRight size={18} style={{flexShrink:0}}/></button>)}
           {(searchLimits[group.version]||20)<group.matches.length&&<button type="button" className="menu-return-button" onClick={()=>setSearchLimits(prev=>({...prev,[group.version]:(prev[group.version]||20)+20}))}>{lang==='ko'?'더 보기':'ပိုမိုကြည့်ရန်'}</button>}
           {group.total>group.matches.length&&<p className="sample-notice">{lang==='ko'?'이 역본은 최대 500개 결과를 표시합니다. 더 구체적인 문구로 검색하세요.':'ဤဘာသာပြန်အတွက် ရလဒ် ၅၀၀ အထိ ပြသထားသည်။ ပိုတိကျသော စကားလုံးဖြင့် ထပ်ရှာပါ။'}</p>}
         </section>)}

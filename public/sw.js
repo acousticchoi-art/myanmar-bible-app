@@ -1,5 +1,5 @@
 // Offline app-shell cache. A completed installation contains index.html plus its JS/CSS bundles.
-const SHELL = 'kyanza-shell-v6';
+const SHELL = 'kyanza-shell-v7';
 const RUNTIME = 'kyanza-static-v1';
 const OFFLINE_ICONS = ['/manifest.webmanifest', '/kyanza-icon.svg', '/kyanza-home-icon.png'];
 
@@ -70,11 +70,13 @@ self.addEventListener('fetch',event=>{
     }
     if(event.request.mode==='navigate'){
       event.respondWith((async()=>{
+        // A stalled mobile connection should not block an already installed reader.
+        const controller=new AbortController();
+        const timeout=setTimeout(()=>controller.abort(),2000);
         try{
-          // Do not overwrite shell HTML unless corresponding versioned bundles are cached.
-          const network=await fetch(event.request);
+          const network=await fetch(event.request,{signal:controller.signal});
           if(network.ok)return network;
-        }catch{}
+        }catch{}finally{clearTimeout(timeout)}
         return shellFallback();
       })());
       return;

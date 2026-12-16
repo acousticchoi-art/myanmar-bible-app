@@ -1,3 +1,4 @@
+import { readSource, sharedSource } from './bibleSource.js'
 import { readOfflineBible, saveOfflineBible } from './offlineBible.js'
 // Korean Revised Version (개역개정, NKRV)
 // Authorized source data is stored in seven lazy-loaded JSON partitions.
@@ -30,20 +31,24 @@ function indexPart(verses) {
   return byBook;
 }
 
-async function loadPart(n) {
-  if (!cache.has(n)) cache.set(n, fetch(`/bible/ko/part-${n}.json`).then(r => {
-    if (!r.ok) throw new Error('개역개정 데이터 파일을 불러오지 못했습니다.');
-    return r.json();
-  }).then(indexPart).catch(e => { cache.delete(n); throw e; }));
-  return cache.get(n);
+function loadPart(n, failedSources) {
+  return sharedSource(n, failedSources, () => {
+    if (!cache.has(n)) {
+      cache.set(n, readSource(`/bible/ko/part-${n}.json`, 'json').then(indexPart).catch(error => {
+        cache.delete(n);
+        throw error;
+      }));
+    }
+    return cache.get(n);
+  });
 }
-export async function loadKoreanBook(book, { requireOfflineSave = false } = {}) {
+export async function loadKoreanBook(book, { requireOfflineSave = false, failedSources } = {}) {
   let cached = null;
   try { cached = await readOfflineBible('ko', book.code); } catch { /* Reading online remains possible. */ }
   if (cached?.chapters?.[1]?.length) return cached;
   const abbreviation = ABBR[book.code];
   if (!abbreviation) throw new Error('지원하지 않는 성경입니다: ' + book.code);
-  const partitions = await Promise.all((PARTS[book.code] || []).map(loadPart));
+  const partitions = await Promise.all((PARTS[book.code] || []).map(n => loadPart(n, failedSources)));
   const verses = Object.assign({}, ...partitions.map(part => part.get(abbreviation)));
   const chapters = {};
   for (const { chapter, verse } of Object.values(verses)) {

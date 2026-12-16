@@ -1,3 +1,4 @@
+import { readSource, sharedSource } from './bibleSource.js'
 import { readBurmeseOffline, saveBurmeseOffline, getSavedBurmeseCodes, readOfflineBible, saveOfflineBible } from './offlineBible.js'
 // Burmese Judson Bible (1840 edition) metadata and USFM loader.
 // Source: digitalbiblesociety/Archive-Bible-Burmese (Unlicense).
@@ -477,13 +478,11 @@ function cleanUsfmText(value) {
     .trim();
 }
 
-export async function loadBurmeseBook(book, { requireOfflineSave = false } = {}) {
+export async function loadBurmeseBook(book, { requireOfflineSave = false, signal } = {}) {
   let cached = null;
   try { cached = await readBurmeseOffline(book.code); } catch { /* Continue online if local storage is unavailable. */ }
   if (cached?.chapters?.[1]?.length) return cached;
-  const response = await fetch(BASE + book.file);
-  if (!response.ok) throw new Error("Unable to load Bible book: " + book.code);
-  const source = await response.text();
+  const source = await readSource(BASE + book.file, 'text', signal);
   const chapterMap = {};
   let currentChapter = 0;
   let burmeseName = book.en;
@@ -551,21 +550,21 @@ function indexKJV(verses) {
   return byBook;
 }
 
-export async function loadKJVBook(book, { requireOfflineSave = false } = {}) {
+export async function loadKJVBook(book, { requireOfflineSave = false, failedSources } = {}) {
   let cached = null;
   try { cached = await readOfflineBible('kjv', book.code); } catch { /* Reading online remains possible. */ }
   if (cached?.chapters?.[1]?.length) return cached;
-  if (!kjvPromise) {
-    kjvPromise = fetch(KJV_URL).then(response => {
-      if (!response.ok) throw new Error("Unable to load KJV text");
-      return response.json();
-    }).then(indexKJV).catch(error => {
-      kjvPromise = null;
-      throw error;
-    });
-  }
+  const index = await sharedSource(KJV_URL, failedSources, () => {
+    if (!kjvPromise) {
+      kjvPromise = readSource(KJV_URL, 'json').then(indexKJV).catch(error => {
+        kjvPromise = null;
+        throw error;
+      });
+    }
+    return kjvPromise;
+  });
   const name = book.code === "SNG" ? "Solomon's Song" : book.en;
-  const chapters = (await kjvPromise).get(name) || {};
+  const chapters = index.get(name) || {};
   const data = { bookCode: book.code, bookName: book.en, chapters };
   if (!data.chapters[1]?.length) throw new Error('Incomplete KJV book: ' + book.code);
   try { await saveOfflineBible('kjv', book.code, data); }
@@ -578,14 +577,12 @@ export async function loadKJVBook(book, { requireOfflineSave = false } = {}) {
 // Source: aruljohn/Bible-niv JSON mirror. Text use is based on the user's confirmation of permission.
 const NIV_BASE = "https://raw.githubusercontent.com/aruljohn/Bible-niv/main/";
 const NIV_BOOK_NAMES = { SNG: "Song Of Solomon" };
-export async function loadNIVBook(book, { requireOfflineSave = false } = {}) {
+export async function loadNIVBook(book, { requireOfflineSave = false, signal } = {}) {
   let cached = null;
   try { cached = await readOfflineBible('niv', book.code); } catch { /* Reading online remains possible. */ }
   if (cached?.chapters?.[1]?.length) return cached;
   const fileName = (NIV_BOOK_NAMES[book.code] || book.en) + ".json";
-  const response = await fetch(NIV_BASE + encodeURIComponent(fileName));
-  if (!response.ok) throw new Error("Unable to load NIV book: " + book.code);
-  const source = await response.json();
+  const source = await readSource(NIV_BASE + encodeURIComponent(fileName), 'json', signal);
   const chapters = {};
   for (const item of source.chapters || []) {
     chapters[Number(item.chapter)] = (item.verses || []).map(verse => ({
