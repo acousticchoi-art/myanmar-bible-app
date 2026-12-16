@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/bible-source/kjv.json",
+      "destination": "https://raw.githubusercontent.com/farskipper/kjv/master/json/verses-1769.json"
+    },
+    {
+      "source": "/bible-source/niv/:file",
+      "destination": "https://raw.githubusercontent.com/aruljohn/Bible-niv/main/:file"
+    }
+  ]
+}
