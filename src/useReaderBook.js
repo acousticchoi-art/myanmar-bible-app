@@ -6,7 +6,7 @@ export const bookLoaders = { my:loadBurmeseBook, ko:loadKoreanBook, kjv:loadKJVB
 
 // Each visible column owns only its current book. Unused translations can be
 // collected immediately, and a stale request cannot overwrite the next book.
-export function useReaderBook(book, version) {
+export function useReaderBook(book, version, retryKey=0) {
   const [result,setResult] = useState(null)
   useEffect(() => {
     setResult(null)
@@ -19,6 +19,6 @@ export function useReaderBook(book, version) {
       if (!signal.aborted) setResult({book,version,error:true})
     })
     return () => controller.abort()
-  }, [book,version])
+  }, [book,version,retryKey])
   return result?.book === book && result.version === version ? result : null
 }

@@ -493,7 +493,7 @@ export async function downloadOfflineBurmeseBible(onProgress) {
 
 // King James Version (1769) — Public Domain / Unlicense.
 // Source: farskipper/kjv, json/verses-1769.json.
-const KJV_URL = "https://raw.githubusercontent.com/farskipper/kjv/master/json/verses-1769.json";
+const KJV_URL = import.meta.env?.PROD ? "/bible-source/kjv.json" : "https://raw.githubusercontent.com/farskipper/kjv/master/json/verses-1769.json";
 let kjvPromise;
 let releaseKJV;
 
@@ -543,7 +543,7 @@ export async function loadKJVBook(book, { requireOfflineSave = false, failedSour
 
 // New International Version (NIV) — loaded one book at a time.
 // Source: aruljohn/Bible-niv JSON mirror. Text use is based on the user's confirmation of permission.
-const NIV_BASE = "https://raw.githubusercontent.com/aruljohn/Bible-niv/main/";
+const NIV_BASE = import.meta.env?.PROD ? "/bible-source/niv/" : "https://raw.githubusercontent.com/aruljohn/Bible-niv/main/";
 const NIV_BOOK_NAMES = { SNG: "Song Of Solomon" };
 export async function loadNIVBook(book, { requireOfflineSave = false, signal } = {}) {
   let cached = null;
