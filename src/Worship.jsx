@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Search, Grid2X2 } from 'lucide-react'
+import { findItems } from './data/worshipSearch.js'
 import './worship.css'
 
 function translations(ko) {
@@ -33,69 +34,43 @@ async function load(path, signal, cache='no-store') {
   return response
 }
 
-function Scan({item, label, t, zoom, encoded=false}) {
+async function loadScan(path, encoded, signal) {
+  const response=await load(path,signal,encoded?'default':'no-store')
+  if(!encoded)return response.blob()
+  const {image}=await response.json()
+  if(typeof image!=='string'||!image.startsWith('iVBORw0KGgo'))throw Error('Invalid score')
+  const bytes=Uint8Array.fromBase64
+    ? Uint8Array.fromBase64(image)
+    : Uint8Array.from(atob(image),char=>char.charCodeAt(0))
+  return new Blob([bytes],{type:'image/png'})
+}
+
+function Scan({item, label, t, zoom, recent, encoded=false}) {
   const [url,setUrl]=useState('')
   const [failed,setFailed]=useState(false)
+  const path=item.url
   useEffect(()=>{
     const controller=new AbortController()
     let objectUrl
-    const image=load(item.url,controller.signal,encoded?'default':'no-store').then(async res=>{
-      if(!encoded)return res.blob()
-      const {image}=await res.json()
-      if(typeof image!=='string'||!image.startsWith('iVBORw0KGgo'))throw Error('Invalid score')
-      return new Blob([Uint8Array.from(atob(image),char=>char.charCodeAt(0))],{type:'image/png'})
-    })
-    image.then(blob=>{
+    async function open(){
+      const blob=recent.get(path) || await loadScan(path,encoded,controller.signal)
       if(controller.signal.aborted)return
       if(!blob.type.startsWith('image/'))throw Error('Image unavailable')
       objectUrl=URL.createObjectURL(blob)
+      recent.delete(path)
+      recent.set(path,blob)
+      if(recent.size>4)recent.delete(recent.keys().next().value)
       setUrl(objectUrl)
-    }).catch(()=>{if(!controller.signal.aborted)setFailed(true)})
+    }
+    open().catch(()=>{if(!controller.signal.aborted)setFailed(true)})
     return ()=>{
       controller.abort()
       if(objectUrl)URL.revokeObjectURL(objectUrl)
     }
-  },[item.url,encoded])
+  },[path,encoded,recent])
   if(failed||!url)return <p role="status">{failed?t.imageError:t.loading}</p>
-  return <div className="w-scan"><img src={url} alt={label} style={{width:zoom?'180%':'100%'}} onError={()=>setFailed(true)}/></div>
-}
-
-function normalizeTitle(value) {
-  return String(value).normalize('NFKC').toLowerCase()
-    .replace(/[၀-၉]/g, digit=>String(digit.charCodeAt(0)-0x1040))
-    .replace(/[^\p{L}\p{M}\p{N}]/gu,'')
-}
-
-function findItems(list,value,koreanCatalog=false) {
-  const query=normalizeTitle(value)
-  if(!query)return []
-  const native=query.match(/^(\d+)(?:장|쪽)?$/)
-  const korean=query.match(/^(?:한국(?:새)?찬송가|새찬송가|한국|새|kr)(\d+)장?$/)
-  const legacy=query.match(/^(?:통일찬송가|통일|통|구찬송가|구|old)(\d+)장?$/)
-  const results=[]
-  list.forEach((item,i)=>{
-    if(item.additional)return
-    if(native){
-      if(item.number===Number(native[1]))results.push(i)
-      return
-    }
-    if(legacy){
-      if((koreanCatalog?item.old:item.krOld)===Number(legacy[1]))results.push(i)
-      return
-    }
-    if(korean){
-      if((koreanCatalog?item.number:(item.kr||item.krCandidate)?.[0])===Number(korean[1]))results.push(i)
-      return
-    }
-    const fields=item.entries?.flat()||[item.title,...(item.myAliases||[]),item.en,item.kr?.[1],item.krAlias,item.krCandidate?.[1]]
-    if(fields.some(field=>{
-      if(!field)return false
-      const title=normalizeTitle(field)
-      if(/\d$/.test(query))return title.replace(/[편장]$/,'')===query
-      return title.includes(query)
-    }))results.push(i)
-  })
-  return results
+  return <div className="w-scan"><img src={url} alt={label} decoding="async" style={{width:zoom?'180%':'100%'}}
+    onError={()=>{recent.delete(path);setFailed(true)}}/></div>
 }
 
 function Titles({item,ko}) {
@@ -139,20 +114,28 @@ export default function Worship({lang,onReturn}) {
   const [zoom,setZoom]=useState(false)
   const [attempt,retry]=useState(0)
   const [imageAttempt,retryImage]=useState(0)
-  const format=new Intl.NumberFormat(lang,{useGrouping:false})
+  // Only keep compressed blobs for the last four scans while this tab is open.
+  const [recent]=useState(()=>new Map())
+  const format=useMemo(()=>new Intl.NumberFormat(lang,{useGrouping:false}),[lang])
   const [matchedOnly,setMatchedOnly]=useState(false)
   const [candidates,setCandidates]=useState(false)
   const matched=section==='hymns' && matchedOnly
   const source=catalog?.[section]||[]
   const field=candidates?'krCandidate':'kr'
-  const list=matched ? source.filter(item=>item[field]).sort((a,b)=>a[field][0]-b[field][0]||a.number-b.number) : source
+  const list=useMemo(()=>matched
+    ? source.filter(item=>item[field]).sort((a,b)=>a[field][0]-b[field][0]||a.number-b.number)
+    : source,[source,matched,field])
   const current=list[index]
   const koreanScore=current&&section==='korean'?{url:`korean-scores/${Math.floor((current.number-1)/12)}/${current.number}.json`}:null
   const hymns=section==='hymns'
   const koreanCatalog=section==='korean'
   const prompt=hymns||koreanCatalog?t.hymnNumber:t.readingPage
   const searching=!!value.trim()
-  const results=searching?findItems(list,value,koreanCatalog):(matched||koreanCatalog)?list.flatMap((item,i)=>item.additional?[]:[i]):[]
+  const results=useMemo(()=>{
+    if(searching)return findItems(list,value,koreanCatalog)
+    if(matched||koreanCatalog)return list.flatMap((item,i)=>item.additional?[]:[i])
+    return []
+  },[list,value,searching,koreanCatalog,matched])
   const label=current && (t[section]+' '+format.format(current.number)+(ko?(hymns||koreanCatalog?'장':'쪽'):'')+(current.additional?' · '+t.extra:''))
   useEffect(()=>{
     const controller=new AbortController()
@@ -217,7 +200,7 @@ export default function Worship({lang,onReturn}) {
           {searching&&<button type="button" onClick={()=>setIndex(-1)}>{ko?'검색 결과로':'ရှာဖွေမှုရလဒ်များ'}</button>}
         </div>
         {koreanScore&&<KoreanLinks item={current} hymns={catalog.hymns} onOpen={openMyanmar} ko={ko} format={format}/>}
-        <Scan key={(koreanScore||current).url+imageAttempt} item={koreanScore||current} label={koreanScore?`${label} ${current.title}`:label} zoom={zoom} t={t} encoded={!!koreanScore}/>
+        <Scan recent={recent} key={(koreanScore||current).url+imageAttempt} item={koreanScore||current} label={koreanScore?`${label} ${current.title}`:label} zoom={zoom} t={t} encoded={!!koreanScore}/>
         {koreanScore&&<p className="w-score-credit">{ko?'악보·가사 제공 · 한국찬송가공회':'သံစဉ်နှင့် သီချင်းစာသား · 한국찬송가공회'}</p>}
       </>:(searching||matched||koreanCatalog)?<div className="w-results">
         {matched&&!searching&&<p className="w-hint">{ko?(candidates?'영문 제목이 비슷한 곡입니다. 곡조가 다를 수 있습니다.':'악보의 한글 필기 기준입니다. 검색 예시 475 · 새305 · 통405'):(candidates?'သံစဉ် ကွဲနိုင်ပါသည်။':'လက်ရေးမှတ်ချက်အရ စီထားသည်။ ၄၇၅ · KR305 · OLD405')}</p>}

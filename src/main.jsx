@@ -2,6 +2,12 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import './index.css'
+// Don't block startup on remote stylesheets. Cached fonts may already be ready.
+for (const link of document.querySelectorAll('link[data-webfont]')) {
+  if (link.sheet) link.media = 'all'
+  else link.addEventListener('load', () => { link.media = 'all' }, { once: true })
+}
+
 createRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>)
 
 // Start the offline shell installation as soon as the app starts.

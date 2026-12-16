@@ -1,5 +1,5 @@
 // Offline app-shell cache. A completed installation contains index.html plus its JS/CSS bundles.
-const SHELL = 'kyanza-shell-v5';
+const SHELL = 'kyanza-shell-v6';
 const RUNTIME = 'kyanza-static-v1';
 const OFFLINE_ICONS = ['/manifest.webmanifest', '/kyanza-icon.svg', '/kyanza-home-icon.png'];
 
@@ -14,11 +14,11 @@ async function installShell(){
   const styles = [...new Set(assetPaths.filter(path=>/\.css(?:\?|$)/.test(path)))];
   if (!scripts.length) throw new Error('Missing required application JavaScript');
   // Cache essential bundles before marking the offline shell as ready.
-  for (const path of [...scripts, ...styles]) {
-    const response = await fetch(new Request(path, {cache:'reload', credentials:'same-origin'}));
+  await Promise.all([...scripts, ...styles].map(async path => {
+    const response = await fetch(new Request(path, {credentials:'same-origin'}));
     if(!response.ok) throw new Error('Unable to cache '+path);
     await cache.put(path,response);
-  }
+  }));
   await cache.put('/',page);
   // Icons and manifest are helpful but noncritical for opening the app offline.
   await Promise.all(OFFLINE_ICONS.map(async path=>{

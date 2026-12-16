@@ -48,3 +48,6 @@
 .w-korean-links { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:16px 0 }
 .w-korean-links a { text-decoration:none }
 .w-switch button { min-width:0; overflow-wrap:anywhere }
+
+/* Let the browser defer layout of offscreen hymn titles. */
+.w-results button { content-visibility:auto; contain-intrinsic-block-size:auto 48px }

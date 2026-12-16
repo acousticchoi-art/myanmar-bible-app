@@ -254,6 +254,9 @@ export default function App() {
   const [secondaryVersion,setSecondaryVersion]=useState(()=>['my','kjv','niv','ko'].includes(localStorage.getItem('bible-secondary-version'))?localStorage.getItem('bible-secondary-version'):'niv')
   const t=copy[lang]
   const [tab,setActiveTab]=useState(()=>window.location.hash==='#worship'?'worship':'read'), [book,setBook]=useState(()=>getLastReading().book), [chapter,setChapter]=useState(()=>getLastReading().chapter), [fontSize,setFontSize]=useState(()=>Math.min(32,Math.max(9,Number(localStorage.getItem('bible-font-size')||11)||11))), [dark,setDark]=useState(false), [marked,setMarked]=useState(()=>JSON.parse(localStorage.getItem('bible-highlights')||'[]')), [selectedVerse,setSelectedVerse]=useState(()=>getLastReading().verse), [hasSelectedVerse,setHasSelectedVerse]=useState(false), [showScrollTop,setShowScrollTop]=useState(false), [saved,setSaved]=useState(false), [note,setNote]=useState(''), [showNote,setShowNote]=useState(false), [noteVerses,setNoteVerses]=useState([]), [noteEditVerses,setNoteEditVerses]=useState([]), [noteMode,setNoteMode]=useState('list'), [noteTarget,setNoteTarget]=useState(null), [verseNotes,setVerseNotes]=useState(()=>{try{const value=JSON.parse(localStorage.getItem('bible-verse-notes-v2')||'[]');return Array.isArray(value)?value:[]}catch{return []}}), [showBooks,setShowBooks]=useState(false), [showVersions,setShowVersions]=useState(false), [showNavigator,setShowNavigator]=useState(false), [navChapter,setNavChapter]=useState(1), [search,setSearch]=useState(''), [copyMode,setCopyMode]=useState(false), [copySelection,setCopySelection]=useState([]), [showCopyModal,setShowCopyModal]=useState(false), [copyVersions,setCopyVersions]=useState(['my','niv']), [copyToast,setCopyToast]=useState(''), [bookmarks,setBookmarks]=useState(()=>JSON.parse(localStorage.getItem('bible-bookmarks')||'[]')), [history,setHistory]=useState(()=>JSON.parse(localStorage.getItem('bible-history')||'[]'))
+  // A direct #worship visit should not download Bible text or change reading history.
+  const [readerStarted,setReaderStarted]=useState(tab==='read')
+  const readerEnabled=readerStarted&&!showSetup
   const [searchBusy,setSearchBusy]=useState(false)
   const [searchProgress,setSearchProgress]=useState(0)
   const [searchReport,setSearchReport]=useState(null)
@@ -306,6 +309,7 @@ export default function App() {
       url.hash=next==='worship'?'worship':''
       window.history.replaceState(window.history.state,'',url)
     }
+    if(next==='read')setReaderStarted(true)
     setActiveTab(next)
   }
   // Each menu opens at the top. Only a return to the same passage restores reading position.
@@ -388,11 +392,11 @@ export default function App() {
       setOfflineDownloading(null)
     }
   }
-  useEffect(()=>{if(!showBrandSplash)return;const timer=setTimeout(()=>{setShowBrandSplash(false);try{sessionStorage.setItem('kyanza-splash-seen','1')}catch{}},1250);return()=>clearTimeout(timer)},[showBrandSplash])
+  useEffect(()=>{if(!showBrandSplash)return;const timer=setTimeout(()=>{setShowBrandSplash(false);try{sessionStorage.setItem('kyanza-splash-seen','1')}catch{}},450);return()=>clearTimeout(timer)},[showBrandSplash])
   useEffect(()=>{setSelectedVerse(1);setHasSelectedVerse(false)},[book,chapter])
   useEffect(()=>{const onScroll=()=>setShowScrollTop(window.scrollY>420);window.addEventListener('scroll',onScroll,{passive:true});onScroll();return()=>window.removeEventListener('scroll',onScroll)},[])
-  useEffect(()=>{if(showSetup)return;let active=true;setBibleLoading(true);setBibleError('');const loader=primaryVersion==='my'?loadBurmeseBook:primaryVersion==='kjv'?loadKJVBook:primaryVersion==='niv'?loadNIVBook:loadKoreanBook;if(loader){loader(book).then(data=>{if(active){if(primaryVersion==='my')setBurmeseBook(data);else if(primaryVersion==='kjv')setKjvBook(data);else if(primaryVersion==='niv')setNivBook(data);else setKoreanBook(data)}}).catch(()=>{if(active)setBibleError('ကျမ်းစာကို ဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ဆေးပါ။')}).finally(()=>{if(active)setBibleLoading(false)})}else{setBibleLoading(false)}return()=>{active=false}},[book,primaryVersion,showSetup])
-  useEffect(()=>{if(showSetup)return;let active=true;if(compare){(secondaryVersion==='my'?loadBurmeseBook:secondaryVersion==='kjv'?loadKJVBook:secondaryVersion==='niv'?loadNIVBook:loadKoreanBook)(book).then(data=>{if(active){if(secondaryVersion==='my')setSecondaryBurmeseBook(data);else if(secondaryVersion==='kjv')setSecondaryKjvBook(data);else if(secondaryVersion==='niv')setSecondaryNivBook(data);else setSecondaryKoreanBook(data)}}).catch(()=>{});}return()=>{active=false}},[book,secondaryVersion,compare,showSetup])
+  useEffect(()=>{if(!readerEnabled)return;let active=true;setBibleLoading(true);setBibleError('');const loader=primaryVersion==='my'?loadBurmeseBook:primaryVersion==='kjv'?loadKJVBook:primaryVersion==='niv'?loadNIVBook:loadKoreanBook;if(loader){loader(book).then(data=>{if(active){if(primaryVersion==='my')setBurmeseBook(data);else if(primaryVersion==='kjv')setKjvBook(data);else if(primaryVersion==='niv')setNivBook(data);else setKoreanBook(data)}}).catch(()=>{if(active)setBibleError('ကျမ်းစာကို ဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ဆေးပါ။')}).finally(()=>{if(active)setBibleLoading(false)})}else{setBibleLoading(false)}return()=>{active=false}},[book,primaryVersion,readerEnabled])
+  useEffect(()=>{if(!readerEnabled)return;let active=true;if(compare){(secondaryVersion==='my'?loadBurmeseBook:secondaryVersion==='kjv'?loadKJVBook:secondaryVersion==='niv'?loadNIVBook:loadKoreanBook)(book).then(data=>{if(active){if(secondaryVersion==='my')setSecondaryBurmeseBook(data);else if(secondaryVersion==='kjv')setSecondaryKjvBook(data);else if(secondaryVersion==='niv')setSecondaryNivBook(data);else setSecondaryKoreanBook(data)}}).catch(()=>{});}return()=>{active=false}},[book,secondaryVersion,compare,readerEnabled])
   const localBookName=b=>lang==='ko'?b.ko:(burmeseBookNames[b.code]||b.en)
   const bookTitle=localBookName(book)
   const readerBookData=primaryVersion==='my'?burmeseBook:primaryVersion==='kjv'?kjvBook:primaryVersion==='niv'?nivBook:koreanBook
@@ -749,8 +753,8 @@ export default function App() {
     if(Date.now()<readerSwipeClick.current){event.preventDefault();event.stopPropagation();readerSwipeClick.current=0}
   }
   const changeLang=(value)=>{setLang(value);localStorage.setItem('bible-language',value)}
-  useEffect(()=>{if(showSetup)return;localStorage.setItem('bible-last-reading',JSON.stringify({book:book.code,chapter,verse:selectedVerse}))},[book,chapter,selectedVerse,showSetup])
-  useEffect(()=>{if(showSetup)return;const item={book:book.code,bookName:bookTitle,chapter};setHistory(v=>{const next=[item,...v.filter(x=>x.book!==item.book||x.chapter!==item.chapter)].slice(0,40);localStorage.setItem('bible-history',JSON.stringify(next));return next})},[book,chapter,showSetup])
+  useEffect(()=>{if(!readerEnabled)return;localStorage.setItem('bible-last-reading',JSON.stringify({book:book.code,chapter,verse:selectedVerse}))},[book,chapter,selectedVerse,readerEnabled])
+  useEffect(()=>{if(!readerEnabled)return;const item={book:book.code,bookName:bookTitle,chapter};setHistory(v=>{const next=[item,...v.filter(x=>x.book!==item.book||x.chapter!==item.chapter)].slice(0,40);localStorage.setItem('bible-history',JSON.stringify(next));return next})},[book,chapter,readerEnabled])
   const collectNotes=()=>{
     const validNote=item=>{
       const target=books.find(b=>b.code===item?.book)
