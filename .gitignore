@@ -2,3 +2,5 @@ node_modules/
 dist/
 public/worship/compact/
 public/bible/ko/books/
+
+src/data/verseCounts.generated.js
