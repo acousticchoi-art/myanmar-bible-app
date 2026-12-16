@@ -57,8 +57,8 @@ export async function searchBible({ books, versions, loaders, query, signal, onU
     const needle = normalizeSearch(query, version)
     if (!needle) return
     const group = { version, matches: [], total: 0, checked: 0, missing: [] }
-    // KJV and Korean already share downloads across many books.
-    const width = version === 'my' || version === 'niv' ? 3 : 1
+    // Only KJV has one shared source for every book.
+    const width = version === 'kjv' ? 1 : 3
     const options = { signal, failedSources: new Set() }
     let lastUpdate = performance.now()
     let shown = 0

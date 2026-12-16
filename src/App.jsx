@@ -1,10 +1,11 @@
+import { bookLoaders, useReaderBook } from './useReaderBook.js'
+import { downloadBible } from './data/downloadBible.js'
 import { alignVerses, indexChapterNotes } from './data/reader.js'
 import Worship from './Worship'
 import { normalizeSearch, searchBible, searchVersions } from './data/bibleSearch.js'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { books, loadBurmeseBook, loadKJVBook, loadNIVBook } from './data/burmeseBible'
+import { books } from './data/burmeseBible'
 import { getSavedBibleCodes } from './data/offlineBible'
-import { loadKoreanBook } from './data/koreanBible'
 import { BookOpen, Bookmark, Headphones, Home, Search, Highlighter, NotebookPen, Share2, ChevronDown, ChevronLeft, ChevronRight, Type, Sun, Moon, X, Check, CalendarDays, Sparkles, Languages, Columns2, Copy, Music2 } from 'lucide-react'
 
 const graphemes=typeof Intl.Segmenter==='function' ? new Intl.Segmenter(undefined,{granularity:'grapheme'}) : null
@@ -202,6 +203,18 @@ const setupNeeded=storage=>{
     return storage.getItem('kyanza-setup-complete')!=='1'&&!storage.getItem('bible-last-reading')&&!['my','ko'].includes(storage.getItem('bible-language'))&&!['my','ko','kjv','niv'].includes(storage.getItem('bible-primary-version'))
   }catch{return false}
 }
+function useKoreanFont(enabled){
+  useEffect(()=>{
+    if(!enabled||document.getElementById('korean-font'))return
+    const link=document.createElement('link')
+    link.id='korean-font'
+    link.rel='stylesheet'
+    link.href='https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap'
+    link.onerror=()=>link.remove()
+    document.head.append(link)
+  },[enabled])
+}
+
 function FirstLaunchSetup({onStart}){
   const [language,setLanguage]=useState('my')
   const [primary,setPrimary]=useState('my')
@@ -209,6 +222,7 @@ function FirstLaunchSetup({onStart}){
   const [primaryTouched,setPrimaryTouched]=useState(false)
   const [error,setError]=useState(false)
   const ko=language==='ko'
+  useKoreanFont(ko||primary==='ko'||secondary==='ko')
   const options=[['my','Judson Burmese'],['ko','개역개정'],['kjv','King James Version (KJV)'],['niv','New International Version (NIV)']]
   const chooseLanguage=value=>{
     setLanguage(value)
@@ -290,10 +304,8 @@ export default function App() {
     }catch{setInstallHelp(true)}
   }
 
-  const [burmeseBook,setBurmeseBook]=useState(null), [kjvBook,setKjvBook]=useState(null), [nivBook,setNivBook]=useState(null), [koreanBook,setKoreanBook]=useState(null)
-  const [secondaryBurmeseBook,setSecondaryBurmeseBook]=useState(null), [secondaryKjvBook,setSecondaryKjvBook]=useState(null), [secondaryNivBook,setSecondaryNivBook]=useState(null), [secondaryKoreanBook,setSecondaryKoreanBook]=useState(null)
-  const [bibleLoading,setBibleLoading]=useState(false)
-  const [bibleError,setBibleError]=useState('')
+  const downloadController=useRef(null)
+  useEffect(()=>()=>downloadController.current?.abort(),[])
   const [offlineCounts,setOfflineCounts]=useState({my:0,kjv:0,niv:0,ko:0})
   const [offlineDownloading,setOfflineDownloading]=useState(null)
   const [offlineError,setOfflineError]=useState({})
@@ -418,39 +430,39 @@ export default function App() {
     return ()=>{active=false}
   },[tab])
   const downloadOffline=async version=>{
-    if(offlineDownloading)return
+    if(downloadController.current)return
+    const controller=new AbortController()
+    downloadController.current=controller
     setOfflineDownloading(version)
     setOfflineError(old=>({...old,[version]:''}))
     try{
       await navigator.storage?.persist?.().catch(()=>false)
-      const saved=await getSavedBibleCodes(version)
-      let completed=books.filter(item=>saved.has(item.code)).length
-      setOfflineCounts(old=>({...old,[version]:completed}))
-      const loader={my:loadBurmeseBook,kjv:loadKJVBook,niv:loadNIVBook,ko:loadKoreanBook}[version]
-      for(const item of books){
-        if(saved.has(item.code))continue
-        const loaded=await loader(item,{requireOfflineSave:true})
-        if(!loaded?.chapters?.[1]?.length)throw new Error('Incomplete Bible: '+item.code)
-        saved.add(item.code)
-        completed++
-        setOfflineCounts(old=>({...old,[version]:completed}))
-        // Give the interface a chance to show progress on low-end mobile devices.
-        await new Promise(resolve=>setTimeout(resolve,0))
-      }
+      await downloadBible({
+        version,books,load:bookLoaders[version],signal:controller.signal,
+        onProgress:count=>setOfflineCounts(old=>({...old,[version]:count}))
+      })
     }catch(error){
-      setOfflineError(old=>({...old,[version]:lang==='ko'?'다운로드가 중단되었습니다. 네트워크·저장 공간 확인 후 다시 누르면 이어받습니다.':'ဒေါင်းလုဒ် ရပ်သွားသည်။ အင်တာနက်နှင့် နေရာလွတ်စစ်ပြီး ထပ်နှိပ်ပါ။'}))
+      if(!controller.signal.aborted){
+        setOfflineError(old=>({...old,[version]:lang==='ko'?'다운로드가 중단되었습니다. 네트워크·저장 공간 확인 후 다시 누르면 이어받습니다.':'ဒေါင်းလုဒ် ရပ်သွားသည်။ အင်တာနက်နှင့် နေရာလွတ်စစ်ပြီး ထပ်နှိပ်ပါ။'}))
+      }
     }finally{
+      downloadController.current=null
       setOfflineDownloading(null)
     }
   }
   useEffect(()=>{if(!showBrandSplash)return;const timer=setTimeout(()=>{setShowBrandSplash(false);try{sessionStorage.setItem('kyanza-splash-seen','1')}catch{}},450);return()=>clearTimeout(timer)},[showBrandSplash])
   useEffect(()=>{setSelectedVerse(1);setHasSelectedVerse(false)},[book,chapter])
   useEffect(()=>{const onScroll=()=>setShowScrollTop(window.scrollY>420);window.addEventListener('scroll',onScroll,{passive:true});onScroll();return()=>window.removeEventListener('scroll',onScroll)},[])
-  useEffect(()=>{if(!readerEnabled)return;let active=true;setBibleLoading(true);setBibleError('');const loader=primaryVersion==='my'?loadBurmeseBook:primaryVersion==='kjv'?loadKJVBook:primaryVersion==='niv'?loadNIVBook:loadKoreanBook;if(loader){loader(book).then(data=>{if(active){if(primaryVersion==='my')setBurmeseBook(data);else if(primaryVersion==='kjv')setKjvBook(data);else if(primaryVersion==='niv')setNivBook(data);else setKoreanBook(data)}}).catch(()=>{if(active)setBibleError('ကျမ်းစာကို ဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ဆေးပါ။')}).finally(()=>{if(active)setBibleLoading(false)})}else{setBibleLoading(false)}return()=>{active=false}},[book,primaryVersion,readerEnabled])
-  useEffect(()=>{if(!readerEnabled)return;let active=true;if(compare){(secondaryVersion==='my'?loadBurmeseBook:secondaryVersion==='kjv'?loadKJVBook:secondaryVersion==='niv'?loadNIVBook:loadKoreanBook)(book).then(data=>{if(active){if(secondaryVersion==='my')setSecondaryBurmeseBook(data);else if(secondaryVersion==='kjv')setSecondaryKjvBook(data);else if(secondaryVersion==='niv')setSecondaryNivBook(data);else setSecondaryKoreanBook(data)}}).catch(()=>{});}return()=>{active=false}},[book,secondaryVersion,compare,readerEnabled])
+  useKoreanFont(lang==='ko'||primaryVersion==='ko'||(compare&&secondaryVersion==='ko')||
+    searchReport?.groups.some(group=>group.version==='ko'&&group.total>0))
+  const primary=useReaderBook(book,readerEnabled?primaryVersion:null)
+  const secondary=useReaderBook(book,readerEnabled&&compare&&secondaryVersion!==primaryVersion?secondaryVersion:null)
+  const readerBookData=primary?.data
+  const secondaryData=compare&&secondaryVersion===primaryVersion?readerBookData:secondary?.data
+  const bibleLoading=readerEnabled&&!primary
+  const bibleError=primary?.error?(lang==='ko'?'본문을 열 수 없습니다. 인터넷 연결을 확인해 주세요.':'ကျမ်းစာကို ဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ဆေးပါ။'):''
   const localBookName=b=>lang==='ko'?b.ko:(burmeseBookNames[b.code]||b.en)
   const bookTitle=localBookName(book)
-  const readerBookData=primaryVersion==='my'?burmeseBook:primaryVersion==='kjv'?kjvBook:primaryVersion==='niv'?nivBook:koreanBook
   const chapterVerses=readerBookData?.bookCode===book.code ? readerBookData.chapters[chapter]||emptyChapter : emptyChapter
   useLayoutEffect(()=>{
     const arrival=swipeArrival.current
@@ -486,7 +498,6 @@ export default function App() {
     }
   }
   const isVerseSelected=(n)=>hasSelectedVerse&&copySelection.includes(String(n))
-  const secondaryData={my:secondaryBurmeseBook,kjv:secondaryKjvBook,niv:secondaryNivBook,ko:secondaryKoreanBook}[secondaryVersion]
   const secondaryChapterVerses=secondaryData?.bookCode===book.code ? secondaryData.chapters[chapter]||emptyChapter : emptyChapter
   const secondaryTexts=useMemo(
     ()=>compare ? alignVerses(chapterVerses,secondaryChapterVerses) : [],
@@ -542,7 +553,7 @@ export default function App() {
     if(!quotePicker)return
     let active=true
     setQuoteData(null);setQuoteLoading(true);setQuoteError(false)
-    const loader={my:loadBurmeseBook,ko:loadKoreanBook,kjv:loadKJVBook,niv:loadNIVBook}[quotePicker.version]
+    const loader=bookLoaders[quotePicker.version]
     loader(quotePicker.book).then(data=>{
       if(active){setQuoteData(data);setQuoteError(!data?.chapters?.[1]?.length)}
     }).catch(()=>{if(active)setQuoteError(true)}).finally(()=>{if(active)setQuoteLoading(false)})
@@ -570,7 +581,7 @@ export default function App() {
     const request={title:localBookName(target)+' '+chapter+':'+numbers+' · '+versionNames[version]}
     setCitation(request)
     try{
-      const loader={my:loadBurmeseBook,ko:loadKoreanBook,kjv:loadKJVBook,niv:loadNIVBook}[version]
+      const loader=bookLoaders[version]
       const ranges=numbers.split(',').map(part=>part.trim().split(/[-~]/).map(Number))
       const data=await loader(target)
       const entries=(data?.chapters?.[chapter]||[]).filter(entry=>{
@@ -641,7 +652,7 @@ export default function App() {
       await searchBible({
         books,query,signal:controller.signal,
         versions:searchVersions(query,primaryVersion,searchScope),
-        loaders:{my:loadBurmeseBook,ko:loadKoreanBook,kjv:loadKJVBook,niv:loadNIVBook},
+        loaders:bookLoaders,
         onUpdate:setSearchReport
       })
     }finally{
@@ -655,7 +666,7 @@ export default function App() {
   }
   useEffect(()=>{
     if(!pendingSearchJump||tab!=='read'||bibleLoading||primaryVersion!==pendingSearchJump.version||book.code!==pendingSearchJump.code||chapter!==pendingSearchJump.chapter)return
-    const data={my:burmeseBook,ko:koreanBook,kjv:kjvBook,niv:nivBook}[primaryVersion]
+    const data=readerBookData
     if(data?.bookCode!==book.code)return
     const verse=Number.parseInt(pendingSearchJump.verse,10)
     const entry=data.chapters?.[chapter]?.find(v=>{
@@ -669,7 +680,7 @@ export default function App() {
       setPendingSearchJump(null)
     })
     return()=>cancelAnimationFrame(timer)
-  },[pendingSearchJump,tab,bibleLoading,primaryVersion,book,chapter,burmeseBook,koreanBook,kjvBook,nivBook])
+  },[pendingSearchJump,tab,bibleLoading,primaryVersion,book,chapter,readerBookData])
   const moveReaderChapter=(direction)=>{
     const index=books.findIndex(item=>item.code===book.code)
     if(index<0)return false
@@ -830,8 +841,8 @@ export default function App() {
         <div style={{height:'100%',width:`${(offlineCounts[item.id]||0)/books.length*100}%`,background:'#2875bd',transition:'width .15s'}}/>
       </div>
       {offlineError[item.id]&&<p role="alert" style={{margin:0,fontSize:12,color:'#b34949',lineHeight:1.6}}>{offlineError[item.id]}</p>}
-      <button type="button" disabled={Boolean(offlineDownloading)||offlineCounts[item.id]===books.length||Boolean(offlineError.storage)} onClick={()=>downloadOffline(item.id)} style={{minHeight:43,background:'#286fbd',border:0,borderRadius:10,color:'#fff',padding:'9px 13px',font:'inherit',fontSize:13,fontWeight:700,opacity:(offlineDownloading&&offlineDownloading!==item.id)||offlineCounts[item.id]===books.length?.55:1}}>
-        {offlineDownloading===item.id?(lang==='ko'?'다운로드 중…':'ဒေါင်းလုဒ် လုပ်နေသည်…'):offlineCounts[item.id]===books.length?(lang==='ko'?'다운로드 완료':'သိမ်းပြီးပါပြီ'):offlineCounts[item.id]?(lang==='ko'?'이어서 다운로드':'ဆက်လက် ဒေါင်းလုဒ်လုပ်ရန်'):(lang==='ko'?'오프라인 저장':'အော့ဖ်လိုင်း သိမ်းရန်')}
+      <button type="button" disabled={Boolean(offlineDownloading&&offlineDownloading!==item.id)||offlineCounts[item.id]===books.length||Boolean(offlineError.storage)} onClick={()=>offlineDownloading===item.id?downloadController.current?.abort():downloadOffline(item.id)} style={{minHeight:43,background:'#286fbd',border:0,borderRadius:10,color:'#fff',padding:'9px 13px',font:'inherit',fontSize:13,fontWeight:700,opacity:(offlineDownloading&&offlineDownloading!==item.id)||offlineCounts[item.id]===books.length?.55:1}}>
+        {offlineDownloading===item.id?(lang==='ko'?'일시정지':'ခေတ္တရပ်ရန်'):offlineCounts[item.id]===books.length?(lang==='ko'?'다운로드 완료':'သိမ်းပြီးပါပြီ'):offlineCounts[item.id]?(lang==='ko'?'이어서 다운로드':'ဆက်လက် ဒေါင်းလုဒ်လုပ်ရန်'):(lang==='ko'?'오프라인 저장':'အော့ဖ်လိုင်း သိမ်းရန်')}
       </button>
     </div>)}
     <p style={{margin:0,fontSize:11,color:'var(--muted)',lineHeight:1.6}}>{lang==='ko'?'저장된 성경과 메모는 이 기기에 보관됩니다. 저장 공간을 확보하고 홈 화면에 앱을 추가하면 오프라인 실행이 더 편리합니다.':'ကျမ်းစာနှင့် မှတ်စုများကို ဤစက်တွင် သိမ်းထားပါသည်။ နေရာလွတ်ရှိရန် စစ်ဆေးပါ။'}</p>
@@ -840,7 +851,7 @@ export default function App() {
     {showNavigator&&<div className="overlay navigator-overlay" onClick={()=>setShowNavigator(false)}><div className="navigator-modal" onClick={e=>e.stopPropagation()}><div className="navigator-head"><h2>{lang==='ko'?'성경 위치 선택':'ကျမ်းစာအုပ်၊ အခန်းနှင့် အငယ် ရွေးချယ်ရန်'}</h2><button onClick={()=>setShowNavigator(false)}><X/></button></div><div className="navigator-columns"><section className="navigator-books"><div className="navigator-section-label">{lang==='ko'?'성경':'ကျမ်းစာ'}</div>{books.map(b=><button key={b.code} className={book.code===b.code?'navigator-book selected':'navigator-book'} onClick={()=>{setBook(b);setChapter(1);setNavChapter(1)}}><span>{localBookName(b)}</span><small>{b.en}</small></button>)}</section><section className="navigator-chapters"><div className="navigator-section-label">{lang==='ko'?'장':'အခန်း'}</div>{Array.from({length:book.chapters},(_,i)=>i+1).map(n=><button key={n} className={navChapter===n?'navigator-number selected':'navigator-number'} onClick={()=>setNavChapter(n)}>{n} {lang==='ko'?'장':'အခန်း'}</button>)}</section><section className="navigator-verses"><div className="navigator-section-label">{lang==='ko'?'절':'အငယ်'}</div>{Array.from({length:Math.max(1,...((primaryVersion==='my'?burmeseBook:primaryVersion==='kjv'?kjvBook:primaryVersion==='niv'?nivBook:koreanBook)?.chapters?.[navChapter]||[]).map(v=>Number(String(v.number).split('-').pop())||0))},(_,i)=>i+1).map(n=><button key={n} className={selectedVerse===n?"navigator-number selected":"navigator-number"} onClick={()=>{setChapter(navChapter);setSelectedVerse(n);setShowNavigator(false);setTimeout(()=>document.getElementById('verse-'+n)?.scrollIntoView({behavior:'smooth',block:'start'}),120)}}>{n} {lang==='ko'?'절':'ပိုဒ်'}</button>)}</section></div><div className="navigator-current"><strong>{bookTitle} {navChapter}{lang==='ko'?'장':' အခန်း'}</strong><button onClick={()=>{setChapter(navChapter);setShowNavigator(false)}}>{lang==='ko'?'이 장 열기':'အခန်းဖွင့်ရန်'}</button></div></div></div>}
     {showVersions&&<div className="overlay version-overlay" onClick={()=>setShowVersions(false)}><div className="version-modal" onClick={e=>e.stopPropagation()}><div className="version-modal-head"><h2>{lang==='ko'?'성경 역본 선택':'ကျမ်းစာဘာသာပြန် ရွေးချယ်ရန်'}</h2><button onClick={()=>setShowVersions(false)} aria-label="닫기"><X/></button></div><div className="version-columns"><section className="version-column"><h3>{lang==='ko'?'기본 역본':'အဓိကဘာသာပြန်'}</h3>{[{id:'my',label:'Judson Burmese'},{id:'kjv',label:'King James Version (KJV)'},{id:'niv',label:'New International Version (NIV)'},{id:'ko',label:'개역개정'}].map(v=><button key={v.id} className={primaryVersion===v.id?'version-option chosen':'version-option'} onClick={()=>{setVersion('primary',v.id);setShowVersions(false)}}><span>{v.label}</span>{primaryVersion===v.id&&<Check size={20}/>}</button>)}</section><section className="version-column"><h3>{lang==='ko'?'두 번째 역본':'ဒုတိယဘာသာပြန်'}</h3><button className={!compare?'version-option chosen':'version-option'} onClick={()=>{setCompare(false);localStorage.setItem('bible-compare','false');setShowVersions(false)}}><span>{lang==='ko'?'선택 안 함':'မရွေးချယ်ပါ'}</span>{!compare&&<Check size={20}/>}</button>{[{id:'my',label:'Judson Burmese'},{id:'kjv',label:'King James Version (KJV)'},{id:'niv',label:'New International Version (NIV)'},{id:'ko',label:'개역개정'}].map(v=><button key={v.id} className={compare&&secondaryVersion===v.id?'version-option chosen':'version-option'} onClick={()=>{setVersion('secondary',v.id);setCompare(true);localStorage.setItem('bible-compare','true');setShowVersions(false)}}><span>{v.label}</span>{compare&&secondaryVersion===v.id&&<Check size={20}/>}</button>)}</section></div></div></div>}
     {showBooks&&<div className="overlay" onClick={()=>setShowBooks(false)}><div className="sheet" onClick={e=>e.stopPropagation()}><div className="sheet-head"><h2>{t.choose}</h2><button className="icon-btn" onClick={()=>setShowBooks(false)}><X/></button></div>{books.map(b=><button className="book-result" key={b.en} onClick={()=>{setBook(b);setChapter(1);setShowBooks(false)}}><BookOpen/><span>{localBookName(b)}{lang==='my'&&<small>{b.en}</small>}</span><ChevronRight/></button>)}</div></div>}
-    {showCopyModal&&<div className="overlay copy-overlay" onClick={()=>setShowCopyModal(false)}><div className="copy-modal" onClick={e=>e.stopPropagation()}><div className="copy-modal-head"><h2>{lang==='ko'?'복사할 역본 선택 (최대 2개)':'ကူးယူမည့် ဘာသာပြန်ရွေးချယ်ရန် (၂ ခုအထိ)'}</h2><button onClick={()=>setShowCopyModal(false)} aria-label="close"><X/></button></div><p className="copy-version-hint">{lang==='ko'?'두 역본을 선택하면 각각 구절 번호와 함께 한 번에 복사됩니다.':'ဘာသာပြန်နှစ်ခုရွေးပါက တစ်ကြိမ်တည်း ကူးယူနိုင်ပါသည်။'}</p><div className="copy-version-list">{[{id:'my',label:'Judson Burmese'},{id:'ko',label:'개역개정'},{id:'niv',label:'New International Version (NIV)'},{id:'kjv',label:'King James Version (KJV)'}].map(v=><button key={v.id} className={copyVersions.includes(v.id)?'copy-version-option selected':'copy-version-option'} onClick={()=>setCopyVersions(current=>current.includes(v.id)?current.filter(x=>x!==v.id):current.length<2?[...current,v.id]:current)}><span>{v.label}</span>{copyVersions.includes(v.id)&&<Check size={18}/>}</button>)}</div><div className="copy-modal-actions"><button className="copy-cancel" onClick={()=>setShowCopyModal(false)}>{lang==='ko'?'취소':'ပယ်ဖျက်'}</button><button className="copy-confirm" disabled={copyVersions.length===0} onClick={async()=>{try{const blocks=await Promise.all(copyVersions.map(async id=>{const loader=id==='my'?loadBurmeseBook:id==='ko'?loadKoreanBook:id==='niv'?loadNIVBook:loadKJVBook;const data=await loader(book);const entries=data?.chapters?.[chapter]||[];const chosen=entries.filter(v=>copySelection.includes(String(v.number)));const ref=bookTitle+' '+chapter+':'+formatVerseRanges(copySelection);return ref+' ('+versionNames[id]+')\n'+chosen.map(v=>v.number+' '+v.text).join('\n')}));await navigator.clipboard.writeText(blocks.join('\n\n────────────────────\n\n'));setShowCopyModal(false);setCopyMode(false);setCopySelection([]);setCopyToast(lang==='ko'?'두 역본이 클립보드에 복사되었습니다':'ဘာသာပြန်နှစ်ခု ကူးယူပြီးပါပြီ');setTimeout(()=>setCopyToast(''),2500)}catch(e){setCopyToast(lang==='ko'?'복사에 실패했습니다.':'ကူးယူ၍ မရပါ');setTimeout(()=>setCopyToast(''),2200)}}}>{lang==='ko'?'선택한 역본 복사':'ကူးယူရန်'}</button></div></div></div>}{showNote&&<div role="presentation" onClick={()=>setShowNote(false)} style={{position:'fixed',inset:0,touchAction:'pan-y',zIndex:110,background:'rgba(20,24,30,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
+    {showCopyModal&&<div className="overlay copy-overlay" onClick={()=>setShowCopyModal(false)}><div className="copy-modal" onClick={e=>e.stopPropagation()}><div className="copy-modal-head"><h2>{lang==='ko'?'복사할 역본 선택 (최대 2개)':'ကူးယူမည့် ဘာသာပြန်ရွေးချယ်ရန် (၂ ခုအထိ)'}</h2><button onClick={()=>setShowCopyModal(false)} aria-label="close"><X/></button></div><p className="copy-version-hint">{lang==='ko'?'두 역본을 선택하면 각각 구절 번호와 함께 한 번에 복사됩니다.':'ဘာသာပြန်နှစ်ခုရွေးပါက တစ်ကြိမ်တည်း ကူးယူနိုင်ပါသည်။'}</p><div className="copy-version-list">{[{id:'my',label:'Judson Burmese'},{id:'ko',label:'개역개정'},{id:'niv',label:'New International Version (NIV)'},{id:'kjv',label:'King James Version (KJV)'}].map(v=><button key={v.id} className={copyVersions.includes(v.id)?'copy-version-option selected':'copy-version-option'} onClick={()=>setCopyVersions(current=>current.includes(v.id)?current.filter(x=>x!==v.id):current.length<2?[...current,v.id]:current)}><span>{v.label}</span>{copyVersions.includes(v.id)&&<Check size={18}/>}</button>)}</div><div className="copy-modal-actions"><button className="copy-cancel" onClick={()=>setShowCopyModal(false)}>{lang==='ko'?'취소':'ပယ်ဖျက်'}</button><button className="copy-confirm" disabled={copyVersions.length===0} onClick={async()=>{try{const blocks=await Promise.all(copyVersions.map(async id=>{const loader=bookLoaders[id];const data=await loader(book);const entries=data?.chapters?.[chapter]||[];const chosen=entries.filter(v=>copySelection.includes(String(v.number)));const ref=bookTitle+' '+chapter+':'+formatVerseRanges(copySelection);return ref+' ('+versionNames[id]+')\n'+chosen.map(v=>v.number+' '+v.text).join('\n')}));await navigator.clipboard.writeText(blocks.join('\n\n────────────────────\n\n'));setShowCopyModal(false);setCopyMode(false);setCopySelection([]);setCopyToast(lang==='ko'?'두 역본이 클립보드에 복사되었습니다':'ဘာသာပြန်နှစ်ခု ကူးယူပြီးပါပြီ');setTimeout(()=>setCopyToast(''),2500)}catch(e){setCopyToast(lang==='ko'?'복사에 실패했습니다.':'ကူးယူ၍ မရပါ');setTimeout(()=>setCopyToast(''),2200)}}}>{lang==='ko'?'선택한 역본 복사':'ကူးယူရန်'}</button></div></div></div>}{showNote&&<div role="presentation" onClick={()=>setShowNote(false)} style={{position:'fixed',inset:0,touchAction:'pan-y',zIndex:110,background:'rgba(20,24,30,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
       <div role="dialog" aria-modal="true" aria-label={t.personalNote} onClick={e=>e.stopPropagation()} style={{width:'min(100%,440px)',maxHeight:'min(85dvh,690px)',overflowY:'auto',touchAction:'pan-y',background:'var(--surface)',color:'var(--text)',borderRadius:18,padding:18,boxShadow:'0 16px 50px rgba(0,0,0,.22)',display:'flex',flexDirection:'column',gap:13}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><strong>{t.personalNote} · {bookTitle} {chapter}:{formatVerseRanges(noteMode==='edit'?noteEditVerses:noteVerses)}</strong><button aria-label={lang==='ko'?'닫기':'ပိတ်ရန်'} onClick={()=>setShowNote(false)} style={{border:0,background:'transparent',color:'var(--text)',padding:6}}><X size={20}/></button></div>
         {noteMode==='list'?<>

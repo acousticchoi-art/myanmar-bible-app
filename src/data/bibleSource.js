@@ -1,4 +1,4 @@
-// A failed shared download (KJV or a Korean partition) should be retried
+// A failed shared download (KJV) should be retried
 // on a new search, not once for every book in the same search.
 export async function readSource(url, format, signal) {
   const timeout = AbortSignal.timeout?.(45000)

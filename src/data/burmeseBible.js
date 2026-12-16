@@ -1,6 +1,7 @@
 import { readSource, sharedSource } from './bibleSource.js'
-import { readBurmeseOffline, saveBurmeseOffline, getSavedBurmeseCodes, readOfflineBible, saveOfflineBible } from './offlineBible.js'
-// Burmese Judson Bible (1840 edition) metadata and USFM loader.
+import { loadLocalBook } from './localBook.js'
+import { getSavedBurmeseCodes, readOfflineBible, saveOfflineBible } from './offlineBible.js'
+// Burmese Judson Bible metadata and book loader.
 // Source: digitalbiblesociety/Archive-Bible-Burmese (Unlicense).
 export const books = [
   {
@@ -467,47 +468,8 @@ export const books = [
   }
 ];
 
-const BASE = "https://raw.githubusercontent.com/digitalbiblesociety/Archive-Bible-Burmese/master/usfm/";
-
-function cleanUsfmText(value) {
-  return value
-    .replace(/\\w\s+([^|]+)\|[^\\]*?\\w\*/g, "$1")
-    .replace(/\\[a-zA-Z0-9]+\*?/g, " ")
-    .replace(/\|strong="[^"]*"/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-export async function loadBurmeseBook(book, { requireOfflineSave = false, signal } = {}) {
-  let cached = null;
-  try { cached = await readBurmeseOffline(book.code); } catch { /* Continue online if local storage is unavailable. */ }
-  if (cached?.chapters?.[1]?.length) return cached;
-  const source = await readSource(BASE + book.file, 'text', signal);
-  const chapterMap = {};
-  let currentChapter = 0;
-  let burmeseName = book.en;
-
-  for (const line of source.split(/\r?\n/)) {
-    const heading = line.match(/^\\h\s+(.+)/);
-    if (heading) burmeseName = cleanUsfmText(heading[1]);
-    const chapterMatch = line.match(/^\\c\s+(\d+)/);
-    if (chapterMatch) {
-      currentChapter = Number(chapterMatch[1]);
-      chapterMap[currentChapter] = [];
-      continue;
-    }
-    const verseMatch = line.match(/^\\v\s+(\d+[a-z]?)\s+(.+)/);
-    if (verseMatch && currentChapter) {
-      const verseNumber = Number.parseInt(verseMatch[1], 10);
-      chapterMap[currentChapter].push({ number: verseNumber, text: cleanUsfmText(verseMatch[2]) });
-    }
-  }
-
-  const data = { bookCode: book.code, bookName: burmeseName, chapters: chapterMap };
-  if (!data.chapters[1]?.length) throw new Error('Bible download is incomplete: ' + book.code);
-  try { await saveBurmeseOffline(book.code, data); }
-  catch (error) { if (requireOfflineSave) throw error; }
-  return data;
+export function loadBurmeseBook(book, options) {
+  return loadLocalBook('my', book, options);
 }
 
 export async function countOfflineBurmeseBooks() {
@@ -533,6 +495,8 @@ export async function downloadOfflineBurmeseBible(onProgress) {
 // Source: farskipper/kjv, json/verses-1769.json.
 const KJV_URL = "https://raw.githubusercontent.com/farskipper/kjv/master/json/verses-1769.json";
 let kjvPromise;
+let releaseKJV;
+
 // Group the shared download once, including books with multi-word names.
 function indexKJV(verses) {
   const byBook = new Map();
@@ -550,19 +514,23 @@ function indexKJV(verses) {
   return byBook;
 }
 
-export async function loadKJVBook(book, { requireOfflineSave = false, failedSources } = {}) {
+export async function loadKJVBook(book, { requireOfflineSave = false, failedSources, signal } = {}) {
   let cached = null;
   try { cached = await readOfflineBible('kjv', book.code); } catch { /* Reading online remains possible. */ }
   if (cached?.chapters?.[1]?.length) return cached;
   const index = await sharedSource(KJV_URL, failedSources, () => {
     if (!kjvPromise) {
-      kjvPromise = readSource(KJV_URL, 'json').then(indexKJV).catch(error => {
+      kjvPromise = readSource(KJV_URL, 'json', requireOfflineSave ? signal : undefined).then(indexKJV).catch(error => {
         kjvPromise = null;
         throw error;
       });
     }
     return kjvPromise;
   });
+  // Keep one index during a multi-book search or download, then let it go.
+  clearTimeout(releaseKJV);
+  releaseKJV = setTimeout(() => { kjvPromise = null; }, 30000);
+  releaseKJV.unref?.();
   const name = book.code === "SNG" ? "Solomon's Song" : book.en;
   const chapters = index.get(name) || {};
   const data = { bookCode: book.code, bookName: book.en, chapters };

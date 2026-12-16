@@ -1,0 +1,5 @@
+Judson Burmese Bible
+https://github.com/digitalbiblesociety/Archive-Bible-Burmese
+Revision 26a96ef14fe0582b29f0c4e3464ec0197f3c39c2
+License: Unlicense (LICENSE.txt)
+The app's existing USFM text conversion is reproduced in scripts/import-burmese.mjs.

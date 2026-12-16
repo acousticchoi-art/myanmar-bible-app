@@ -65,7 +65,7 @@ test('total counts continue beyond the 500 displayed matches', async () => {
   assert.equal(report.groups[0].matches.length,500)
 })
 
-test('failed shared sources are requested once per search and retried on a new search', async t=>{
+test('failed KJV downloads are shared and Korean books fail independently', async t=>{
   // Use fresh module caches even if the reader tests already loaded a KJV fixture.
   const { loadKJVBook } = await import('../src/data/burmeseBible.js?failure')
   const { loadKoreanBook } = await import('../src/data/koreanBible.js?failure')
@@ -77,7 +77,11 @@ test('failed shared sources are requested once per search and retried on a new s
       loaders:{ko:loadKoreanBook,kjv:loadKJVBook},signal:new AbortController().signal,
       onUpdate:u=>{report=u}
     })
-    assert.equal(fetch.mock.callCount(),2*i)
+    const urls = fetch.mock.calls.map(call=>call.arguments[0])
+    assert.equal(urls.filter(url=>url.includes('verses-1769.json')).length,i)
+    for (const book of books.slice(0,4)) {
+      assert.equal(urls.filter(url=>url==='/bible/ko/books/'+book.code+'.json').length,i)
+    }
     assert.deepEqual(report.groups.map(group=>group.missing.length),[4,4])
   }
 })

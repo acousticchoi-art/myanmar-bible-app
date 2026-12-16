@@ -4,11 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "prepare:assets": "node scripts/build-korean.mjs && node scripts/build-worship.mjs",
+    "dev": "npm run prepare:assets && vite",
+    "build": "npm run prepare:assets && vite build",
     "preview": "vite preview",
     "test": "node --test scripts/*.test.mjs",
-    "validate:bible": "node scripts/validate-korean-bible.mjs"
+    "validate:bible": "node scripts/build-korean.mjs && node scripts/validate-korean-bible.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -17,6 +18,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
+    "sharp": "0.34.5",
     "vite": "^6.0.5"
   }
 }
