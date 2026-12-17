@@ -1116,3 +1116,32 @@ body{overflow-x:hidden;background:#fff}
 .version-column .version-option{min-height:44px}
 .version-column .version-option span{word-break:normal}
 .verse-texts p[data-version="my"]{word-spacing:-.055em}
+
+/* Keep navigation accessible while the translation picker is open. */
+.app .version-overlay{
+  top:var(--reader-header-height,112px);
+  bottom:calc(58px + env(safe-area-inset-bottom));
+  pointer-events:none;
+  background:rgba(25,34,44,.18);
+  backdrop-filter:none;
+  padding:8px 10px;
+}
+.app .version-modal{pointer-events:auto;max-height:min(100%,680px)}
+.version-modal-head{flex-shrink:0}
+.version-columns{min-height:0;overscroll-behavior:contain}
+.top-actions [data-version-toggle][aria-expanded="true"]{background:rgba(255,255,255,.22);border-radius:12px}
+.options-page .option-index{padding:0 14px;margin-top:0}
+.option-index .option-row{min-height:59px;padding:10px 0;cursor:pointer}
+.option-index .option-row:first-child{border-top:0}
+.option-index .option-title{flex:1;min-width:0;font-size:15px;font-weight:600;line-height:1.6}
+.option-index .option-row>svg{flex:none;color:var(--muted,#788696)}
+.option-index .option-row:active{opacity:.65}
+.options-page .options-group:not(.option-index){margin-top:0}
+.options-page .options-group>.options-group-heading,.options-page .options-section-title{display:none}
+.options-page-title h1{overflow-wrap:anywhere;line-height:1.5}
+.options-page-title .menu-return-button{flex-shrink:0}
+@media(max-height:420px){
+  .app .version-overlay{padding-block:3px}
+  .app .version-modal-head{min-height:36px}
+  .app .version-column{padding-top:2px}
+}
