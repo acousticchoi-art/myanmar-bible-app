@@ -27,8 +27,12 @@ try {
   page.setDefaultTimeout(15000)
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
+  const startupAssets=[]
+  page.on('request',req=>{if(req.url().includes('/assets/'))startupAssets.push(new URL(req.url()).pathname)})
   await page.goto(url)
   await page.locator('#verse-1').waitFor()
+  assert.ok(!startupAssets.some(path=>/\/(Worship|Backup)-/.test(path)))
+  console.log('PASS: reader startup does not load worship or backup modules')
   // The picker must work while the network is unavailable, even for an unread book.
   await context.setOffline(true)
   await page.getByRole('button',{name:'목차 및 구절 이동'}).click()
@@ -100,4 +104,31 @@ try {
   await page.waitForFunction(()=>document.querySelector('.w-scan img')?.naturalWidth>0)
   console.log('PASS: Korean hymn search, score display/save and responsive reading')
   assert.deepEqual(errors,[])
+  // With the real service worker, deferred modules must be available even if
+  // the reader is opened offline before the user has ever visited those tabs.
+  const offlineContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+  await offlineContext.route('https://fonts.googleapis.com/**',r=>r.abort())
+  await offlineContext.route('https://fonts.gstatic.com/**',r=>r.abort())
+  await offlineContext.addInitScript(()=>{
+    localStorage.setItem('kyanza-setup-complete','1')
+    localStorage.setItem('kyanza-install-guide-seen','1')
+    localStorage.setItem('bible-language','ko')
+    localStorage.setItem('bible-primary-version','my')
+    sessionStorage.setItem('kyanza-splash-seen','1')
+  })
+  const offlinePage=await offlineContext.newPage()
+  await offlinePage.goto(url)
+  await offlinePage.locator('#verse-1').waitFor()
+  await offlinePage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000})
+  const cachedAssets=await offlinePage.evaluate(async()=>{const manifest=await (await fetch('/offline-assets.json')).json();const cache=await caches.open('kyanza-shell-v13');return Promise.all(manifest.map(async path=>!!await cache.match(path,{ignoreVary:true})))})
+  assert.ok(cachedAssets.every(Boolean))
+  await offlineContext.setOffline(true)
+  await offlinePage.reload()
+  await offlinePage.locator('#verse-1').waitFor({timeout:30000})
+  await offlinePage.getByRole('button',{name:'설정'}).click()
+  await offlinePage.getByText('개인 기록 백업',{exact:true}).waitFor()
+  await offlinePage.locator('.bottom-nav').getByRole('button',{name:'찬송가'}).click()
+  await offlinePage.locator('.w-switch').waitFor()
+  await offlineContext.close()
+  console.log('PASS: installed reader opens deferred backup and worship UI offline')
 } finally { await browser.close() }

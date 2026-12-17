@@ -1,5 +1,5 @@
 // Offline app-shell cache. A completed installation contains index.html plus its JS/CSS bundles.
-const SHELL = 'kyanza-shell-v12';
+const SHELL = 'kyanza-shell-v13';
 const RUNTIME = 'kyanza-static-v1';
 const OFFLINE_ICONS = ['/manifest.webmanifest', '/kyanza-icon.svg', '/kyanza-home-icon.png'];
 
@@ -13,8 +13,13 @@ async function installShell(){
   const scripts = [...new Set(assetPaths.filter(path=>/\.js(?:\?|$)/.test(path)))];
   const styles = [...new Set(assetPaths.filter(path=>/\.css(?:\?|$)/.test(path)))];
   if (!scripts.length) throw new Error('Missing required application JavaScript');
-  // Cache essential bundles before marking the offline shell as ready.
-  await Promise.all([...scripts, ...styles].map(async path => {
+  // Cache all built JS/CSS, including the on-demand worship and backup modules.
+  // If an update is interrupted, leave the previous complete shell active.
+  const manifest = await fetch('/offline-assets.json',{cache:'reload'});
+  if (!manifest.ok) throw Error('Missing offline asset manifest');
+  const deferred = await manifest.json();
+  if(!Array.isArray(deferred)||!deferred.length||deferred.some(path=>typeof path!=='string'||!/^\/assets\/[^/]+-[\w-]+\.(js|css)$/.test(path)))throw Error('Invalid offline asset manifest');
+  await Promise.all([...new Set([...scripts, ...styles, ...deferred])].map(async path => {
     const response = await fetch(new Request(path, {credentials:'same-origin'}));
     if(!response.ok) throw new Error('Unable to cache '+path);
     await cache.put(path,response);

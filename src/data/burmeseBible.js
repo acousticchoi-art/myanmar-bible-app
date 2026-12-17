@@ -501,21 +501,55 @@ export function loadKJVBook(book, options) {
 // Source: aruljohn/Bible-niv JSON mirror. Text use is based on the user's confirmation of permission.
 const NIV_BASE = import.meta.env?.PROD ? "/bible-source/niv/" : "https://raw.githubusercontent.com/aruljohn/Bible-niv/main/";
 const NIV_BOOK_NAMES = { SNG: "Song Of Solomon" };
+// A comparison, copy operation or search can request the same book at once.
+// Each caller has independent cancellation; only cancel the shared request when
+// the last caller leaves. The existing offline database remains authoritative.
+const nivPending = new Map();
+function abortError(signal) { return signal?.reason || new DOMException('Aborted','AbortError'); }
+function shareNIV(book, signal) {
+  if (signal?.aborted) return Promise.reject(abortError(signal));
+  let entry = nivPending.get(book.code);
+  if (!entry || entry.controller.signal.aborted) {
+    const controller = new AbortController();
+    entry = {controller,users:0,promise:null};
+    const current = entry;
+    const fileName = (NIV_BOOK_NAMES[book.code] || book.en) + ".json";
+    entry.promise = readSource(NIV_BASE + encodeURIComponent(fileName), 'json', controller.signal).then(source => {
+      const chapters = {};
+      for (const item of source.chapters || []) {
+        chapters[Number(item.chapter)] = (item.verses || []).map(verse => ({
+          number: Number(verse.verse), text: String(verse.text || "").trim()
+        }));
+      }
+      const data = {bookCode:book.code, bookName:source.book || book.en, chapters};
+      if (!data.chapters[1]?.length) throw Error('Incomplete NIV book: '+book.code);
+      return data;
+    }).finally(()=>{if(nivPending.get(book.code)===current)nivPending.delete(book.code)});
+    nivPending.set(book.code,entry);
+  }
+  entry.users++;
+  return new Promise((resolve,reject)=>{
+    let done=false;
+    const finish=(fn,value)=>{
+      if(done)return;
+      done=true;signal?.removeEventListener('abort',cancel);
+      entry.users--;
+      if(!entry.users&&nivPending.get(book.code)===entry){nivPending.delete(book.code);entry.controller.abort()}
+      fn(value);
+    };
+    const cancel=()=>finish(reject,abortError(signal));
+    signal?.addEventListener('abort',cancel,{once:true});
+    entry.promise.then(data=>finish(resolve,data),error=>finish(reject,error));
+    if(signal?.aborted)cancel();
+  });
+}
 export async function loadNIVBook(book, { requireOfflineSave = false, signal } = {}) {
   let cached = null;
   try { cached = await readOfflineBible('niv', book.code); } catch { /* Reading online remains possible. */ }
+  if(signal?.aborted)throw abortError(signal);
   if (cached?.chapters?.[1]?.length) return cached;
-  const fileName = (NIV_BOOK_NAMES[book.code] || book.en) + ".json";
-  const source = await readSource(NIV_BASE + encodeURIComponent(fileName), 'json', signal);
-  const chapters = {};
-  for (const item of source.chapters || []) {
-    chapters[Number(item.chapter)] = (item.verses || []).map(verse => ({
-      number: Number(verse.verse),
-      text: String(verse.text || "").trim()
-    }));
-  }
-  const data = { bookCode: book.code, bookName: source.book || book.en, chapters };
-  if (!data.chapters[1]?.length) throw new Error('Incomplete NIV book: ' + book.code);
+  const data = await shareNIV(book,signal);
+  if(signal?.aborted)throw abortError(signal);
   try { await saveOfflineBible('niv', book.code, data); }
   catch (error) { if (requireOfflineSave) throw error; }
   return data;
