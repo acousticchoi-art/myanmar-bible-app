@@ -1,3 +1,4 @@
+import { restoreJudson } from './restoreJudson.js'
 // Kyanza offline Bible storage. Uses IndexedDB so full-book text does not fill localStorage.
 const DB_NAME = 'kyanza-offline-bible';
 const STORE = 'books';
@@ -45,7 +46,8 @@ async function transaction(mode, action) {
 const key = (version, code) => version + ':' + code;
 export async function readOfflineBible(version, code) {
   const entry = await transaction('readonly', store => store.get(key(version, code)));
-  return entry?.data || null;
+  const data=entry?.data || null;
+  return version==='my'?restoreJudson(data):data;
 }
 export async function saveOfflineBible(version, code, data) {
   if (!data?.chapters?.[1]?.length) throw new Error('Incomplete Bible data: ' + version + ':' + code);

@@ -1,3 +1,4 @@
+import { restoreJudson } from './restoreJudson.js'
 import { readOfflineBible, saveOfflineBible } from './offlineBible.js'
 import { readSource } from './bibleSource.js'
 import { shareBookRequest, abortError } from './sharedBookRequest.js'
@@ -13,7 +14,7 @@ export async function loadLocalBook(version, book, { requireOfflineSave=false, s
   const data=await shareBookRequest(version+':'+book.code,signal,async requestSignal=>{
     const result=await readSource(`/bible/${folder}/${book.code}.json`,'json',requestSignal)
     if(!complete(result))throw Error('Incomplete book: '+book.code)
-    return result
+    return version==='my'?restoreJudson(result):result
   })
   if(signal?.aborted)throw abortError(signal)
   try { await saveOfflineBible(version, book.code, data) }

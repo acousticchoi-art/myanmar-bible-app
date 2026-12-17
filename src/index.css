@@ -1102,3 +1102,17 @@ body{overflow-x:hidden;background:#fff}
 .copy-modal{max-height:86vh;display:flex;flex-direction:column}
 .copy-version-list{overflow-y:auto;min-height:0}
 .copy-modal-actions{flex-shrink:0}
+
+.translation-group{min-width:0}
+.translation-language,.testament-label{
+  margin:8px 0 3px;padding:6px 8px;border-radius:5px;
+  font-size:12px;font-weight:700;line-height:1.65;
+  color:#345873;background:#edf3f8;text-align:left;
+}
+.testament-label{grid-column:1/-1;margin:6px 4px;padding:6px 3px;text-align:center;overflow-wrap:anywhere}
+.first-launch-setup .translation-group{display:grid;gap:5px}
+.first-launch-setup .translation-language{margin:2px 0 0}
+.version-column .translation-language{margin-top:6px}
+.version-column .version-option{min-height:44px}
+.version-column .version-option span{word-break:normal}
+.verse-texts p[data-version="my"]{word-spacing:-.055em}
