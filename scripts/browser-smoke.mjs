@@ -46,6 +46,13 @@ try {
   await page.locator('.version-column').nth(1).getByRole('button',{name:'개역개정'}).click()
   await page.waitForFunction(()=>document.querySelector('#verse-16 .verse-secondary')?.textContent.trim().length>0)
   assert.match(await page.locator('#verse-16 .verse-secondary').innerText(),/하나님/)
+  const kjvRequests=[]
+  page.on('request', req=>{if(req.url().includes('/bible/kjv/')||req.url().includes('/bible-source/kjv.json'))kjvRequests.push(new URL(req.url()).pathname)})
+  await page.getByRole('button',{name:'역본 선택'}).click()
+  await page.locator('.version-column').nth(1).getByRole('button',{name:/King James Version/}).click()
+  await page.waitForFunction(()=>document.querySelector('#verse-16 .verse-secondary')?.textContent.includes('For God so loved the world'))
+  assert.deepEqual(kjvRequests,['/bible/kjv/JHN.json'])
+  console.log('PASS: KJV comparison loads only the selected book')
   await page.getByRole('button',{name:'역본 선택'}).click()
   await page.locator('.version-column').nth(1).getByRole('button',{name:/New International Version/}).click()
   await page.waitForFunction(()=>document.querySelector('#verse-16 .verse-secondary')?.textContent.includes('NIV comparison fixture'))

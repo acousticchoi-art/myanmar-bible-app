@@ -65,7 +65,6 @@ export async function searchBible({ books, versions, loaders, query, signal, onU
     const needle = normalizeSearch(query, version)
     if (!needle) return
     const group = { version, matches: [], total: 0, checked: 0, missing: [] }
-    // Only KJV has one shared source for every book.
     const local = savedOnly || globalThis.navigator?.onLine === false
     const saved = local ? await getSavedBibleCodes(version).catch(()=>new Set()) : null
     const load = (book,options) => {
@@ -73,7 +72,7 @@ export async function searchBible({ books, versions, loaders, query, signal, onU
       if (local || globalThis.navigator?.onLine === false) return readOfflineBible(version,book.code)
       return loaders[version](book,options)
     }
-    const width = local || version === 'kjv' || globalThis.navigator?.deviceMemory <= 2 ? 1 : 3
+    const width = local || globalThis.navigator?.deviceMemory <= 2 ? 1 : 3
     const options = { signal, failedSources: new Set() }
     let lastUpdate = performance.now()
     let shown = 0

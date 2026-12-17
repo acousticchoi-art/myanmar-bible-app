@@ -1,5 +1,5 @@
 // Offline app-shell cache. A completed installation contains index.html plus its JS/CSS bundles.
-const SHELL = 'kyanza-shell-v11';
+const SHELL = 'kyanza-shell-v12';
 const RUNTIME = 'kyanza-static-v1';
 const OFFLINE_ICONS = ['/manifest.webmanifest', '/kyanza-icon.svg', '/kyanza-home-icon.png'];
 

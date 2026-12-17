@@ -27,17 +27,25 @@ test('grouped and legacy notes coexist without crossing chapter boundaries', () 
   assert.equal(notes.has('4'), false)
 })
 
-test('one shared KJV download preserves numbers, multi-word names and text cleanup', async t => {
-  const fetch = t.mock.method(globalThis, 'fetch', async () => ({
-    ok: true, json: async () => ({
-      "Solomon's Song 1:1": '# [The] song',
-      '1 John 1:1': 'First',
-      'John 1:1': 'Beginning'
-    })
+test('all 66 KJV books load independently from local data and preserve verse counts and names', async t => {
+  const { readFile } = await import('node:fs/promises')
+  const fetch = t.mock.method(globalThis, 'fetch', async path => ({
+    ok: true, json: async () => JSON.parse(await readFile(new URL('../public'+path, import.meta.url),'utf8'))
   }))
-  const results = await Promise.all(['SNG','1JN','JHN'].map(code =>
-    loadKJVBook(books.find(book => book.code === code))))
-  assert.equal(fetch.mock.callCount(), 1)
-  assert.deepEqual(results.map(book => book.chapters[1][0].text), ['The song','First','Beginning'])
-  assert.equal(results[0].chapters[1][0].number, 1)
+  let total=0
+  for (const book of books) {
+    const data=await loadKJVBook(book)
+    assert.equal(fetch.mock.calls.at(-1).arguments[0],'/bible/kjv/'+book.code+'.json')
+    assert.equal(data.bookName,book.en)
+    for(let n=1;n<=book.chapters;n++){
+      const entries=data.chapters[n]
+      assert.ok(entries.length)
+      assert.ok(entries.every((v,i)=>v.number===i+1&&v.text.trim()))
+      total+=entries.length
+    }
+  }
+  assert.equal(total,31102)
+  assert.equal(fetch.mock.callCount(),66)
+  const john=await loadKJVBook(books.find(b=>b.code==='JHN'))
+  assert.match(john.chapters[3][15].text,/For God so loved the world/)
 })

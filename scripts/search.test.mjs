@@ -65,8 +65,7 @@ test('total counts continue beyond the 500 displayed matches', async () => {
   assert.equal(report.groups[0].matches.length,500)
 })
 
-test('failed KJV downloads are shared and Korean books fail independently', async t=>{
-  // Use fresh module caches even if the reader tests already loaded a KJV fixture.
+test('KJV and Korean books fail independently and can be retried', async t=>{
   const { loadKJVBook } = await import('../src/data/burmeseBible.js?failure')
   const { loadKoreanBook } = await import('../src/data/koreanBible.js?failure')
   const fetch=t.mock.method(globalThis,'fetch',async()=>({ok:false}))
@@ -78,8 +77,8 @@ test('failed KJV downloads are shared and Korean books fail independently', asyn
       onUpdate:u=>{report=u}
     })
     const urls = fetch.mock.calls.map(call=>call.arguments[0])
-    assert.equal(urls.filter(url=>url.includes('verses-1769.json')).length,i)
     for (const book of books.slice(0,4)) {
+      assert.equal(urls.filter(url=>url==='/bible/kjv/'+book.code+'.json').length,i)
       assert.equal(urls.filter(url=>url==='/bible/ko/books/'+book.code+'.json').length,i)
     }
     assert.deepEqual(report.groups.map(group=>group.missing.length),[4,4])

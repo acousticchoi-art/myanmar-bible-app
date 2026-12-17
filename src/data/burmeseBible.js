@@ -1,4 +1,4 @@
-import { readSource, sharedSource } from './bibleSource.js'
+import { readSource } from './bibleSource.js'
 import { loadLocalBook } from './localBook.js'
 import { getSavedBurmeseCodes, readOfflineBible, saveOfflineBible } from './offlineBible.js'
 // Burmese Judson Bible metadata and book loader.
@@ -492,54 +492,10 @@ export async function downloadOfflineBurmeseBible(onProgress) {
 }
 
 // King James Version (1769) — Public Domain / Unlicense.
-// Source: farskipper/kjv, json/verses-1769.json.
-const KJV_URL = import.meta.env?.PROD ? "/bible-source/kjv.json" : "https://raw.githubusercontent.com/farskipper/kjv/master/json/verses-1769.json";
-let kjvPromise;
-let releaseKJV;
-
-// Group the shared download once, including books with multi-word names.
-function indexKJV(verses) {
-  const byBook = new Map();
-  for (const [reference, rawText] of Object.entries(verses)) {
-    const match = reference.match(/^(.+) (\d+):(\d+)$/);
-    if (!match) continue;
-    const [, name, chapter, number] = match;
-    if (!byBook.has(name)) byBook.set(name, {});
-    const chapters = byBook.get(name);
-    (chapters[Number(chapter)] ??= []).push({
-      number: Number(number),
-      text: String(rawText).replace(/^#\s*/, "").replace(/\[([^\]]+)\]/g, "$1").trim()
-    });
-  }
-  return byBook;
+// Source: farskipper/kjv, json/verses-1769.json; same normalized text, served by book.
+export function loadKJVBook(book, options) {
+  return loadLocalBook('kjv', book, options);
 }
-
-export async function loadKJVBook(book, { requireOfflineSave = false, failedSources, signal } = {}) {
-  let cached = null;
-  try { cached = await readOfflineBible('kjv', book.code); } catch { /* Reading online remains possible. */ }
-  if (cached?.chapters?.[1]?.length) return cached;
-  const index = await sharedSource(KJV_URL, failedSources, () => {
-    if (!kjvPromise) {
-      kjvPromise = readSource(KJV_URL, 'json', requireOfflineSave ? signal : undefined).then(indexKJV).catch(error => {
-        kjvPromise = null;
-        throw error;
-      });
-    }
-    return kjvPromise;
-  });
-  // Keep one index during a multi-book search or download, then let it go.
-  clearTimeout(releaseKJV);
-  releaseKJV = setTimeout(() => { kjvPromise = null; }, 30000);
-  releaseKJV.unref?.();
-  const name = book.code === "SNG" ? "Solomon's Song" : book.en;
-  const chapters = index.get(name) || {};
-  const data = { bookCode: book.code, bookName: book.en, chapters };
-  if (!data.chapters[1]?.length) throw new Error('Incomplete KJV book: ' + book.code);
-  try { await saveOfflineBible('kjv', book.code, data); }
-  catch (error) { if (requireOfflineSave) throw error; }
-  return data;
-}
-
 
 // New International Version (NIV) — loaded one book at a time.
 // Source: aruljohn/Bible-niv JSON mirror. Text use is based on the user's confirmation of permission.
