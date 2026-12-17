@@ -13,23 +13,39 @@ async function request(path,signal){
   return response
 }
 
+// Render a saved catalog immediately. Refresh it for the next visit rather
+// than moving a selected hymn underneath a user while the network responds.
+const CATALOG_TTL=15*60*1000
+const validCatalog=data=>['hymns','korean','readings'].every(key=>Array.isArray(data?.[key]))
+async function refreshCatalog(signal){
+  const data=await (await request(catalogPath,signal)).json()
+  if(!validCatalog(data))throw Error('Invalid catalog')
+  if(signal?.aborted)throw signal.reason
+  try{
+    const cache=await caches.open(cacheName)
+    await cache.put(cacheKey(catalogPath),Response.json(data,{headers:{'x-kyanza-catalog-time':String(Date.now())}}))
+  }catch{}
+  return data
+}
 export async function loadCatalog(signal){
   const copy=await cached(catalogPath)
-  if(navigator.onLine || !copy){
-    try {
-      const data=await (await request(catalogPath,signal)).json()
-      if(!['hymns','korean','readings'].every(key=>Array.isArray(data[key])))throw Error('Invalid catalog')
-      try{
-        const cache=await caches.open(cacheName)
-        await cache.put(cacheKey(catalogPath),Response.json(data))
-      }catch{}
+  if(signal?.aborted)throw signal.reason
+  if(copy){
+    let data
+    try{data=await copy.json()}catch{}
+    if(validCatalog(data)){
+      const age=Date.now()-Number(copy.headers.get('x-kyanza-catalog-time')||0)
+      if(navigator.onLine&&(age<0||age>=CATALOG_TTL))refreshCatalog(signal).catch(()=>{})
       return data
-    }catch(error){
-      if(!copy||signal.aborted)throw error
     }
   }
-  return copy.json()
+  if(!navigator.onLine)throw Error('Catalog not saved')
+  return refreshCatalog(signal)
 }
+
+// Keep the same four-image memory limit across menu changes, not per mount.
+// Explicit offline saves remain in the separate persistent cache.
+export const recentScores=new Map()
 
 export async function savedPaths(){
   try{

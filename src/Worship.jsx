@@ -1,4 +1,4 @@
-import { isSaved, loadCatalog, readScore, savedPaths, saveScore } from './data/savedWorship.js'
+import { isSaved, loadCatalog, readScore, savedPaths, saveScore, recentScores } from './data/savedWorship.js'
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Search, Grid2X2 } from 'lucide-react'
 import { findItems } from './data/worshipSearch.js'
@@ -120,8 +120,8 @@ export default function Worship({lang,onReturn}) {
   const [zoom,setZoom]=useState(false)
   const [attempt,retry]=useState(0)
   const [imageAttempt,retryImage]=useState(0)
-  // Only keep compressed blobs for the last four scans while this tab is open.
-  const [recent]=useState(()=>new Map())
+  // Reuse the four most recent compressed scans even after leaving this tab.
+  const recent=recentScores
   const format=useMemo(()=>new Intl.NumberFormat(lang,{useGrouping:false}),[lang])
   const [matchedOnly,setMatchedOnly]=useState(false)
   const [candidates,setCandidates]=useState(false)
