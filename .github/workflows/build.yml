@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -21,3 +21,13 @@ jobs:
         run: npm run build
       - name: Validate Korean Bible data
         run: npm run validate:bible
+      - name: Run existing feature regression tests
+        run: npm test
+      - name: Install browser test tools
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Test actual mobile reader and worship UI
+        run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/kyanza-preview.log 2>&1 &
+          node scripts/browser-smoke.mjs
