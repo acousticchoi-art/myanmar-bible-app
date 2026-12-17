@@ -1,6 +1,6 @@
 import { verseCounts } from './data/verseCounts.generated.js'
 import { useReadingPosition } from './useReadingPosition.js'
-import { bookLoaders, useReaderBook } from './useReaderBook.js'
+import { bookLoaders, useReaderBook, useWarmBook } from './useReaderBook.js'
 import { downloadBible } from './data/downloadBible.js'
 import { alignVerses, indexChapterNotes } from './data/reader.js'
 import { normalizeSearch, searchBible, searchVersions } from './data/bibleSearch.js'
@@ -541,6 +541,12 @@ export default function App() {
   const primary=useReaderBook(book,readerEnabled?primaryVersion:null)
   const [secondaryRetry,setSecondaryRetry]=useState(0)
   const secondary=useReaderBook(book,readerEnabled&&compare&&secondaryVersion!==primaryVersion?secondaryVersion:null,secondaryRetry)
+  // Start while the user picks a chapter, or just before the next book boundary.
+  const pickingBook=showNavigator&&navBook.code!==book.code
+  const upcoming=pickingBook?navBook:
+    (!showNavigator&&chapter===book.chapters&&primary?.data?books[books.findIndex(b=>b.code===book.code)+1]:null)
+  useWarmBook(tab==='read'&&!saveData&&!offline&&readerEnabled?upcoming:null,
+    primaryVersion,compare?secondaryVersion:null,pickingBook?90:650)
   const readerBookData=primary?.data
   const secondaryData=compare&&secondaryVersion===primaryVersion?readerBookData:secondary?.data
   const bibleLoading=readerEnabled&&!primary
@@ -558,7 +564,7 @@ export default function App() {
     if(!card?.animate||reduceReaderMotion())return
     readerMotion.current?.cancel()
     card.style.transform=''
-    readerMotion.current=card.animate([{transform:'translateX('+(arrival.direction*22)+'%)',opacity:.72},{transform:'translateX(0)',opacity:1}],{duration:240,easing:'cubic-bezier(.2,.75,.25,1)'})
+    readerMotion.current=card.animate([{transform:'translateX('+(arrival.direction*12)+'%)',opacity:.72},{transform:'translateX(0)',opacity:1}],{duration:135,easing:'cubic-bezier(.2,.75,.25,1)'})
   },[tab,book.code,chapter,primaryVersion,bibleLoading,readerBookData])
   const verses=chapterVerses.map(v=>v.text)
   const verseNumbers=chapterVerses.map(v=>v.number)

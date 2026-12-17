@@ -3,7 +3,7 @@ import { readOfflineBible, saveOfflineBible } from './offlineBible.js'
 import { readSource } from './bibleSource.js'
 import { shareBookRequest, abortError } from './sharedBookRequest.js'
 
-export async function loadLocalBook(version, book, { requireOfflineSave=false, signal }={}) {
+export async function loadLocalBook(version, book, { requireOfflineSave=false, reader=false, signal }={}) {
   const complete = data => data?.bookCode === book.code &&
     Object.keys(data.chapters || {}).length === book.chapters &&
     Object.values(data.chapters).every(chapter => chapter?.length)
@@ -17,7 +17,9 @@ export async function loadLocalBook(version, book, { requireOfflineSave=false, s
     return version==='my'?restoreJudson(result):result
   })
   if(signal?.aborted)throw abortError(signal)
-  try { await saveOfflineBible(version, book.code, data) }
+  const saving=saveOfflineBible(version,book.code,data)
+  if(reader&&!requireOfflineSave){saving.catch(()=>{});return data}
+  try { await saving }
   catch (error) { if (requireOfflineSave) throw error }
   return data
 }

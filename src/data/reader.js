@@ -8,15 +8,18 @@ function bounds(number) {
 export function alignVerses(primary, secondary, strict=false) {
   if (strict) {
     // Keep MSB's original verse ranges. Never substitute the next verse for a gap.
-    const shown = new Set()
-    return primary.map(row => {
-      const [first,last] = bounds(row.number)
-      return secondary.filter(other => {
-        const [start,end] = bounds(other.number)
-        if (shown.has(other) || start>last || end<first) return false
-        shown.add(other)
-        return true
-      }).map(other => other.text).join(' ')
+    let cursor=0
+    return primary.map(row=>{
+      const [first,last]=bounds(row.number)
+      const matches=[]
+      while(cursor<secondary.length){
+        const other=secondary[cursor]
+        const [start,end]=bounds(other.number)
+        if(start>last)break
+        cursor++
+        if(end>=first)matches.push(other.text)
+      }
+      return matches.join(' ')
     })
   }
   const byNumber = new Map()

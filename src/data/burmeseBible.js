@@ -517,14 +517,16 @@ function shareNIV(book,signal){
     return data;
   });
 }
-export async function loadNIVBook(book, { requireOfflineSave = false, signal } = {}) {
+export async function loadNIVBook(book, { requireOfflineSave = false, reader=false, signal } = {}) {
   let cached = null;
   try { cached = await readOfflineBible('niv', book.code); } catch { /* Reading online remains possible. */ }
   if(signal?.aborted)throw abortError(signal);
   if (cached?.chapters?.[1]?.length) return cached;
   const data = await shareNIV(book,signal);
   if(signal?.aborted)throw abortError(signal);
-  try { await saveOfflineBible('niv', book.code, data); }
+  const saving=saveOfflineBible('niv',book.code,data)
+  if(reader&&!requireOfflineSave){saving.catch(()=>{});return data}
+  try { await saving }
   catch (error) { if (requireOfflineSave) throw error; }
   return data;
 }
