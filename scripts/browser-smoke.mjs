@@ -103,6 +103,35 @@ try {
   await page.locator('.w-scan img').waitFor({timeout:30000})
   await page.waitForFunction(()=>document.querySelector('.w-scan img')?.naturalWidth>0)
   console.log('PASS: Korean hymn search, score display/save and responsive reading')
+  // A saved catalog must appear even when a new network request stalls.
+  await page.getByRole('button',{name:'성경으로',exact:true}).click()
+  await page.evaluate(async()=>{
+    const cache=await caches.open('kyanza-saved-worship-v1')
+    const path=location.origin+'/worship/compact/catalog.json'
+    const old=await cache.match(path)
+    await cache.put(path,Response.json(await old.json(),{headers:{'x-kyanza-catalog-time':'1'}}))
+  })
+  let refreshStarted=false
+  let finishRefresh
+  const refreshGate=new Promise(resolve=>{finishRefresh=resolve})
+  await context.route('**/worship/compact/catalog.json',async route=>{
+    refreshStarted=true
+    await refreshGate
+    await route.abort().catch(()=>{})
+  })
+  const repeatedScans=[]
+  page.on('request',req=>{if(req.url().includes('/worship/compact/readings/'))repeatedScans.push(req.url())})
+  await page.locator('.bottom-nav').getByRole('button',{name:'찬송가'}).click()
+  await page.locator('.w-grid button').first().waitFor({timeout:5000})
+  await page.waitForFunction(()=>document.querySelectorAll('.w-grid button').length>100)
+  assert.equal(refreshStarted,true)
+  await page.locator('.w-switch').getByRole('button',{name:'교독문'}).click()
+  await page.locator('.w-find input').fill('시편 1')
+  await page.locator('.w-find button').click()
+  await page.waitForFunction(()=>document.querySelector('.w-scan img')?.naturalWidth>0)
+  assert.equal(repeatedScans.length,0)
+  finishRefresh()
+  console.log('PASS: cached worship catalog survives a stalled refresh and recently viewed score is reused')
   assert.deepEqual(errors,[])
   // With the real service worker, deferred modules must be available even if
   // the reader is opened offline before the user has ever visited those tabs.
@@ -120,7 +149,7 @@ try {
   await offlinePage.goto(url)
   await offlinePage.locator('#verse-1').waitFor()
   await offlinePage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000})
-  const cachedAssets=await offlinePage.evaluate(async()=>{const manifest=await (await fetch('/offline-assets.json')).json();const cache=await caches.open('kyanza-shell-v13');return Promise.all(manifest.map(async path=>!!await cache.match(path,{ignoreVary:true})))})
+  const cachedAssets=await offlinePage.evaluate(async()=>{const manifest=await (await fetch('/offline-assets.json')).json();const cache=await caches.open('kyanza-shell-v14');return Promise.all(manifest.map(async path=>!!await cache.match(path,{ignoreVary:true})))})
   assert.ok(cachedAssets.every(Boolean))
   await offlineContext.setOffline(true)
   await offlinePage.reload()
