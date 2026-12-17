@@ -6,10 +6,10 @@ const books = ['GEN','EXO','LEV','NUM','DEU'].map(code => ({ code, chapters: 1 }
 const verse = { number: '1-2', text: 'ကျမ်း\u200b စာ' }
 const sample = { chapters: { 1: [verse] } }
 
-test('scope and language priority preserve the four translations by default', () => {
-  assert.deepEqual(searchVersions('ကျမ်းစာ', 'ko', 'all'), ['my','ko','kjv','niv'])
-  assert.deepEqual(searchVersions('태초', 'ko', 'all'), ['ko','my','kjv','niv'])
-  assert.deepEqual(searchVersions('Word', 'my', 'all'), ['kjv','niv','my','ko'])
+test('scope and language priority preserve the five translations by default', () => {
+  assert.deepEqual(searchVersions('ကျမ်းစာ', 'ko', 'all'), ['my','ko','msb','kjv','niv'])
+  assert.deepEqual(searchVersions('태초', 'ko', 'all'), ['ko','my','msb','kjv','niv'])
+  assert.deepEqual(searchVersions('Word', 'my', 'all'), ['kjv','niv','my','msb','ko'])
   assert.deepEqual(searchVersions('Word', 'my', 'niv'), ['niv'])
   assert.equal(normalizeSearch('In   THE beginning', 'niv'), 'in the beginning')
   assert.equal(normalizeSearch('태 초', 'ko'), '태초')
@@ -95,10 +95,20 @@ test('automatic search chooses just the query language or the selected English v
 
 test('saved-only search never calls network loaders when storage is unavailable',async()=>{
   let requests=0,report
-  const versions=['my','ko','kjv','niv']
+  const versions=['my','ko','msb','kjv','niv']
   const loaders=Object.fromEntries(versions.map(v=>[v,()=>{requests++;return sample}]))
   await searchBible({books,loaders,versions,savedOnly:true,query:'test',signal:new AbortController().signal,onUpdate:r=>{report=r}})
   assert.equal(requests,0)
-  assert.equal(report.completed,4)
+  assert.equal(report.completed,5)
   assert.ok(report.groups.every(g=>g.missing.length===books.length))
+})
+
+test('MSB searches stay separate from Judson and ignore Myanmar spacing', async()=>{
+  assert.deepEqual(searchVersions('ကျမ်းစာ','msb','auto'),['msb'])
+  assert.deepEqual(searchVersions('ကျမ်းစာ','my','msb'),['msb'])
+  let report
+  await searchBible({books,versions:['msb'],query:'ကျမ်းစာ',signal:new AbortController().signal,
+    loaders:{msb:()=>sample},onUpdate:r=>{report=r}})
+  assert.equal(report.groups[0].total,5)
+  assert.equal(report.groups[0].matches[0].text,verse.text)
 })

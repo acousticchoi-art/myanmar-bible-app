@@ -1,8 +1,9 @@
+import { loadLocalBook } from './data/localBook.js'
 import { useEffect, useState } from 'react'
 import { loadBurmeseBook, loadKJVBook, loadNIVBook } from './data/burmeseBible.js'
 import { loadKoreanBook } from './data/koreanBible.js'
 
-export const bookLoaders = { my:loadBurmeseBook, ko:loadKoreanBook, kjv:loadKJVBook, niv:loadNIVBook }
+export const bookLoaders = { msb:(book,options)=>loadLocalBook('msb',book,options), my:loadBurmeseBook, ko:loadKoreanBook, kjv:loadKJVBook, niv:loadNIVBook }
 
 // Each visible column owns only its current book. Unused translations can be
 // collected immediately, and a stale request cannot overwrite the next book.

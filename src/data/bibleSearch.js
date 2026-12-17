@@ -2,20 +2,20 @@ import { getSavedBibleCodes, readOfflineBible } from './offlineBible.js'
 
 export function normalizeSearch(value, version) {
   const clean = String(value || '').normalize('NFC').toLowerCase()
-  if (version === 'my' || version === 'ko') return clean.replace(/[\s\u200b-\u200d]+/g, '')
+  if (version === 'msb' || version === 'my' || version === 'ko') return clean.replace(/[\s\u200b-\u200d]+/g, '')
   return clean.replace(/[\u200b-\u200d\ufeff]/g, '').trim().replace(/\s+/g, ' ')
 }
 
 export function searchVersions(query, primary, scope) {
   if (scope !== 'all' && scope !== 'auto') return [scope]
-  const preferred = /[\u1000-\u109f\uaa60-\uaa7f\ua9e0-\ua9ff]/u.test(query) ? ['my']
+  const preferred = /[\u1000-\u109f\uaa60-\uaa7f\ua9e0-\ua9ff]/u.test(query) ? [primary === 'msb' ? 'msb' : 'my']
     : /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u.test(query) ? ['ko'] : ['kjv', 'niv']
   if (scope === 'auto') {
     if (preferred.length === 1) return preferred
     if (/\p{Script=Latin}/u.test(query)) return [primary === 'niv' ? 'niv' : 'kjv']
     return [primary]
   }
-  return [...new Set([...preferred, primary, 'my', 'ko', 'kjv', 'niv'])]
+  return [...new Set([...preferred, primary, 'my', 'msb', 'ko', 'kjv', 'niv'])]
 }
 
 // Fetch a small window ahead, but consume in canonical order so results

@@ -49,3 +49,8 @@ test('all 66 KJV books load independently from local data and preserve verse cou
   const john=await loadKJVBook(books.find(b=>b.code==='JHN'))
   assert.match(john.chapters[3][15].text,/For God so loved the world/)
 })
+
+test('MSB preserves verse gaps and matching ranges',()=>{
+  assert.deepEqual(alignVerses(entries(1,2,3,4),entries(1,'3-4'),true),['v1','','v3-4',''])
+  assert.deepEqual(alignVerses(entries('1-2',3),entries(1,2,3),true),['v1 v2','v3'])
+})

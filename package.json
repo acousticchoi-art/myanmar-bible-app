@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "prepare:assets": "node scripts/build-korean.mjs && node scripts/build-verse-counts.mjs && node scripts/build-worship.mjs",
+    "prepare:assets": "node scripts/build-korean.mjs && node scripts/build-msb.mjs && node scripts/build-verse-counts.mjs && node scripts/build-worship.mjs",
     "dev": "npm run prepare:assets && vite",
     "build": "npm run prepare:assets && vite build",
     "preview": "vite preview",

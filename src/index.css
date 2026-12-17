@@ -1097,3 +1097,8 @@ body{overflow-x:hidden;background:#fff}
 .reader:has(.scripture-card) .scripture-card{padding-top:8px}
 .reader:has(.scripture-card) .scripture-card>.scripture-meta+.verse{padding-top:6px}
 .verse{scroll-margin-top:calc(var(--reader-header-height,140px) + 8px)}
+
+.version-option span,.copy-version-option span{min-width:0;overflow-wrap:anywhere;line-height:1.65}
+.copy-modal{max-height:86vh;display:flex;flex-direction:column}
+.copy-version-list{overflow-y:auto;min-height:0}
+.copy-modal-actions{flex-shrink:0}

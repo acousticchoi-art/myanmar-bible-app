@@ -7,9 +7,9 @@ import expectedKjv from './verse-counts/kjv.mjs'
 const niv = Object.assign({}, ...await Promise.all([1,2,3,4].map(async part =>
   JSON.parse(await readFile(new URL('./verse-counts/niv-'+part+'.json', import.meta.url), 'utf8'))
 )))
-const counts = { my:{}, ko:{}, kjv:{}, niv }
+const counts = { my:{}, msb:{}, ko:{}, kjv:{}, niv }
 for (const book of books) {
-  for (const version of ['my','ko','kjv']) {
+  for (const version of ['my','msb','ko','kjv']) {
     const folder = version === 'ko' ? 'ko/books' : version
     const data = JSON.parse(await readFile(new URL('../public/bible/'+folder+'/'+book.code+'.json', import.meta.url),'utf8'))
     if (data.bookCode !== book.code) throw Error('Wrong book: '+version+' '+book.code)
@@ -26,4 +26,4 @@ for (const book of books) {
 }
 const content = '// Generated: chapter-ending verse numbers for all 66 books, no verse text.\nexport const verseCounts = '+JSON.stringify(counts)+'\n'
 await writeFile(new URL('../src/data/verseCounts.generated.js',import.meta.url),content)
-console.log('Verified verse index: 4 translations, '+books.length+' books each; '+Buffer.byteLength(content)+' bytes before compression')
+console.log('Verified verse index: 5 translations, '+books.length+' books each; '+Buffer.byteLength(content)+' bytes before compression')

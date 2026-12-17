@@ -5,7 +5,20 @@ function bounds(number) {
 
 // A merged secondary verse is shown only on its first row. A merged
 // primary verse can instead need several separate secondary verses.
-export function alignVerses(primary, secondary) {
+export function alignVerses(primary, secondary, strict=false) {
+  if (strict) {
+    // Keep MSB's original verse ranges. Never substitute the next verse for a gap.
+    const shown = new Set()
+    return primary.map(row => {
+      const [first,last] = bounds(row.number)
+      return secondary.filter(other => {
+        const [start,end] = bounds(other.number)
+        if (shown.has(other) || start>last || end<first) return false
+        shown.add(other)
+        return true
+      }).map(other => other.text).join(' ')
+    })
+  }
   const byNumber = new Map()
   secondary.forEach((verse, index) => {
     const [start, end] = bounds(verse.number)
