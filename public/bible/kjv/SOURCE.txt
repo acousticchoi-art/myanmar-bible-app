@@ -1,0 +1,3 @@
+King James Version (1769), public domain; same source used by Kyanza before this optimization.
+https://github.com/farskipper/kjv/blob/master/json/verses-1769.json
+Converted into 66 per-book JSON files; verse numbers and existing text normalization preserved.
