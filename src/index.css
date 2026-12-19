@@ -1145,3 +1145,18 @@ body{overflow-x:hidden;background:#fff}
   .app .version-modal-head{min-height:36px}
   .app .version-column{padding-top:2px}
 }
+
+/* Worship shares the fixed reader header and its safe-area inset. */
+.reader-topbar:has(.worship-title) {
+  min-height:0;
+  height:auto;
+  padding-top:calc(12px + env(safe-area-inset-top))!important;
+  padding-bottom:12px;
+  background:linear-gradient(125deg,#40536d,#526984);
+}
+.worship-title,.worship-return { display:flex; align-items:center; gap:8px; color:white }
+.worship-title { margin:0; font-size:clamp(18px,5vw,22px); line-height:1.65; letter-spacing:-.025em }
+.worship-return {
+  flex-shrink:0; padding:0 12px; min-height:42px; border-radius:12px;
+  border:1px solid #ffffff47; background:#ffffff14; font:inherit; font-size:13px; cursor:pointer;
+}
