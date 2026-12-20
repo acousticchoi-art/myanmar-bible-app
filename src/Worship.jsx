@@ -98,8 +98,12 @@ function KoreanTitle({item}) {
   </span>
 }
 
+function matchingMyanmar(hymns,item) {
+  return hymns.flatMap((hymn,i)=>!hymn.additional&&hymn.kr?.[0]===item.number?[{hymn,i}]:[])
+}
+
 function KoreanLinks({item,hymns,onOpen,ko,format}) {
-  const matches=hymns.flatMap((hymn,i)=>!hymn.additional&&hymn.kr?.[0]===item.number?[{hymn,i}]:[])
+  const matches=matchingMyanmar(hymns,item)
   return <div className="w-korean-links">
     <a className="menu-return-button" href="https://www.hymnkorea.org/105" target="_blank" rel="noopener noreferrer">
       {ko?'한국찬송가공회 찬송가 듣기':'ကိုရီးယားဓမ္မသီချင်း နားထောင်ရန်'}<ChevronRight size={16}/>
@@ -255,10 +259,17 @@ export default function Worship({lang}) {
         {matched&&!searching&&<p className="w-hint">{ko?(candidates?'영문 제목이 비슷한 곡입니다. 곡조가 다를 수 있습니다.':'악보의 한글 필기 기준입니다. 검색 예시 475 · 새305 · 통405'):(candidates?'သံစဉ် ကွဲနိုင်ပါသည်။':'လက်ရေးမှတ်ချက်အရ စီထားသည်။ ၄၇၅ · KR305 · OLD405')}</p>}
         {koreanCatalog&&!searching&&<p className="w-hint">{ko?'검색 예시 · 305, 나 같은 죄인, 통405':'ကိုရီးယားဓမ္မသီချင်း ၁–၆၄၅ · ၃၀၅၊ ခေါင်းစဉ် သို့မဟုတ် OLD405 ဖြင့် ရှာနိုင်သည်။'}</p>}
         <p role="status">{favoritesOnly&&!results.length&&!searching&&!savedOnly&&!matched?(ko?'악보에서 ☆ 즐겨찾기를 눌러 곡을 추가하세요.':'သီချင်းဖွင့်ပြီး ☆ အကြိုက်ဆုံးကို နှိပ်ပါ။'):hymnCatalog&&!searching?(ko?'총 '+results.length+'곡':format.format(results.length)+' ပုဒ်'):results.length?(ko?'검색 결과 '+results.length+'건':'ရလဒ် '+format.format(results.length)):(ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။')}</p>
-        {results.map(i=><button key={list[i].url||list[i].number} onClick={()=>choose(i)}>
-          <b>{matched&&<small>{ko?'미얀마':'မြန်မာ'}<br/></small>}{format.format(list[i].number)}{ko?(hymnCatalog?'장':'쪽'):''}</b>
-          {koreanCatalog?<KoreanTitle item={list[i]}/>:<Titles item={list[i]} ko={ko} compact={!matched&&!searching&&!filtered}/>}{starred(list[i])?<Star size={16} fill="currentColor" aria-label={favoriteLabel}/>:<ChevronRight size={16}/>}
-        </button>)}
+        {results.map(i=><div className="w-result" key={list[i].url||list[i].number}>
+          <button onClick={()=>choose(i)}>
+            <b>{matched&&<small>{ko?'미얀마':'မြန်မာ'}<br/></small>}{format.format(list[i].number)}{ko?(hymnCatalog?'장':'쪽'):''}</b>
+            {koreanCatalog?<KoreanTitle item={list[i]}/>:<Titles item={list[i]} ko={ko} compact={!matched&&!searching&&!filtered}/>}{starred(list[i])?<Star size={16} fill="currentColor" aria-label={favoriteLabel}/>:<ChevronRight size={16}/>}
+          </button>
+          {koreanCatalog&&matchingMyanmar(catalog.hymns,list[i]).map(({hymn, i:myanmarIndex})=>
+            <button className="w-result-link" key={hymn.url} onClick={()=>openMyanmar(myanmarIndex)}>
+              {ko?'미얀마 찬송가':'မြန်မာဓမ္မသီချင်း'} {format.format(hymn.number)}{ko?'장':''}<ChevronRight size={15}/>
+            </button>
+          )}
+        </div>)}
       </div>:<>
         <p className="w-hint">{ko?'예) 시편 23편, 요한복음, 성탄절':'ဥပမာ ဆာလံကျမ်း ၂၃၊ ရှင်ယောဟန်၊ Christmas'}</p>
         <div className="w-grid" aria-label={prompt}>{list.map((item,i)=>item.additional?null:
