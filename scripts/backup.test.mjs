@@ -61,3 +61,9 @@ test('quota failure during goal restore rolls back reading history and other rec
   assert.throws(()=>writeRecords(storage,{...empty,readingProgress:{2026:{'GEN:1':null}},readingGoal:5}),/quota/)
   assert.deepEqual(prior,original)
 })
+
+test('date-only completion survives backup serialization and merge',()=>{
+  const file=makeBackup([],[],[],{2026:{'GEN:1':'2026-12-19'}},4)
+  const parsed=parseBackup(JSON.stringify(file))
+  assert.equal(mergeBackup(empty,parsed,[]).readingProgress[2026]['GEN:1'],'2026-12-19')
+})

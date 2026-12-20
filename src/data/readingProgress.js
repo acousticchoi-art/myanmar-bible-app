@@ -17,8 +17,8 @@ export const readingTimestamp=date=>readingDateKey(date)+'T'+padReadingDate(date
 
 function validTimestamp(stamp,year){
   if(stamp===null)return true
-  if(typeof stamp!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(stamp)||stamp.slice(0,4)!==year)return false
-  const [y,m,d,h,min,s]=stamp.split(/[-T:]/).map(Number)
+  if(typeof stamp!=='string'||!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2})?$/.test(stamp)||stamp.slice(0,4)!==year)return false
+  const [y,m,d,h=0,min=0,s=0]=stamp.split(/[-T:]/).map(Number)
   const lastDay=new Date(y,m,0).getDate()
   return m>=1&&m<=12&&d>=1&&d<=lastDay&&h<=23&&min<=59&&s<=59
 }
@@ -61,7 +61,11 @@ export function mergeAnnualReading(current,incoming){
   for(const [year,entries] of Object.entries(normalizeAnnualReading(incoming||{}))){
     const records=merged[year]||{}
     for(const [key,stamp] of Object.entries(entries)){
-      if(!hasReadingRecord(records,key)||(!records[key]&&stamp)||(stamp&&stamp<records[key]))records[key]=stamp
+      const previous=records[key]
+      // Keep the earliest dated completion; for the same day prefer a known time.
+      const prefer=stamp&&previous&&(stamp.slice(0,10)<previous.slice(0,10)||
+        (stamp.slice(0,10)===previous.slice(0,10)&&stamp.length>10&&(previous.length===10||stamp<previous)))
+      if(!hasReadingRecord(records,key)||(!previous&&stamp)||prefer)records[key]=stamp
     }
     merged[year]=records
   }
@@ -76,7 +80,7 @@ export function loadReadingGoal(storage=localStorage){
 }
 export function formatReadingDate(stamp,lang,short=false){
   if(!stamp)return short?'—':lang==='ko'?'날짜 미상 (기존 기록)':'ရက်စွဲ မသိပါ (မူလမှတ်တမ်း)'
-  return short?stamp.slice(5,10).replace('-','.') : stamp.slice(0,10).replace(/-/g,'.')+' '+stamp.slice(11,16)
+  return short?stamp.slice(5,10).replace('-','.') : stamp.slice(0,10).replace(/-/g,'.')+(stamp.length>10?' '+stamp.slice(11,16):'')
 }
 export function indexReadingDates(records){
   const dates=new Map()
@@ -151,4 +155,24 @@ export function readingActivity(annual,today){
   const weekDays=week.filter(d=>d.count>0).length
   const weekChapters=week.reduce((sum,d)=>sum+d.count,0)
   return {todayCount,streak,weekDays,weekChapters,week}
+}
+
+/** Manually add a contiguous range for the current year, or explicitly correct dates.
+ * Store a date-only value rather than inventing a completion time. */
+export function recordReadingRange(annual,{bookCode,start,end,date,today,updateExisting=false}){
+  const book=books.find(b=>b.code===bookCode)
+  const year=typeof today==='string'?today.slice(0,4):''
+  if(Number(year)<1900||!book||!Number.isInteger(start)||!Number.isInteger(end)||start<1||end<start||end>book.chapters||
+     typeof today!=='string'||today.length!==10||!validTimestamp(today,year)||
+     typeof date!=='string'||date.length!==10||!validTimestamp(date,year)||date>today)
+    throw Error('Invalid reading range or date')
+  const records={...(annual[year]||{})}
+  let added=0,updated=0,skipped=0
+  for(let chapter=start;chapter<=end;chapter++){
+    const key=chapterKey(book,chapter)
+    if(!hasReadingRecord(records,key)){records[key]=date;added++}
+    else if(updateExisting&&records[key]?.slice(0,10)!==date){records[key]=date;updated++}
+    else skipped++
+  }
+  return {annual:added+updated?{...annual,[year]:records}:annual,added,updated,skipped}
 }

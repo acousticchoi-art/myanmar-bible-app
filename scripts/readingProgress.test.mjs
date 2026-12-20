@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { books } from '../src/data/burmeseBible.js'
-import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity } from '../src/data/readingProgress.js'
+import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate } from '../src/data/readingProgress.js'
 test('a new year never clears prior completion dates',()=>{
   assert.equal(bibleChapterTotal,1189)
   let a=toggleAnnualReading({},'GEN:1',new Date(2026,11,31,23,59,59))
@@ -60,4 +60,36 @@ test('reading streak and Monday week cross a new year without losing history',()
   assert.equal(readingActivity(annual,'2027-01-02').streak,3)
   assert.equal(readingActivity(annual,'2027-01-05').streak,0)
   assert.equal(readingActivity(annual,'2027-01-04').weekDays,0)
+})
+
+test('bulk reading records preserve existing timestamps and register chosen dates only',()=>{
+  const annual={2026:{'GEN:1':'2026-12-18T09:15:00','GEN:2':null},2025:{'GEN:1':null}}
+  const input={bookCode:'GEN',start:1,end:4,date:'2026-12-19',today:'2026-12-20'}
+  const saved=recordReadingRange(annual,input)
+  assert.deepEqual([saved.added,saved.updated,saved.skipped],[2,0,2])
+  assert.deepEqual(saved.annual[2026],{'GEN:1':'2026-12-18T09:15:00','GEN:2':null,'GEN:3':'2026-12-19','GEN:4':'2026-12-19'})
+  assert.deepEqual(saved.annual[2025],annual[2025])
+  assert.equal(Object.keys(annual[2026]).length,2)
+  assert.equal(formatReadingDate('2026-12-19','ko'),'2026.12.19')
+  const again=recordReadingRange(saved.annual,input)
+  assert.equal(again.annual,saved.annual)
+  const edited=recordReadingRange(saved.annual,{...input,updateExisting:true})
+  assert.deepEqual([edited.added,edited.updated,edited.skipped],[0,2,2])
+  assert.deepEqual(Object.values(edited.annual[2026]),Array(4).fill('2026-12-19'))
+  assert.equal(monthReadingStats(edited.annual[2026],2026,12).chapters,4)
+  assert.equal(readingActivity(edited.annual,'2026-12-19').todayCount,4)
+})
+test('bulk record validates chapter bounds, calendar dates and current year',()=>{
+  const input={bookCode:'GEN',start:1,end:4,date:'2026-12-19',today:'2026-12-20'}
+  for(const invalid of [{start:0},{end:51},{start:5,end:4},{bookCode:'NEVER'},{date:'2027-01-01'},{date:'2026-12-21'},{date:'2026-02-30'},{date:'2025-12-19'},{date:'2026-12-19T00:00:00'}])
+    assert.throws(()=>recordReadingRange({}, {...input,...invalid}))
+})
+test('same-day manual correction retains a known time and backup merges prefer it',()=>{
+  const a={2026:{'GEN:1':'2026-12-19T09:30:00'}}
+  const b={2026:{'GEN:1':'2026-12-19'}}
+  assert.deepEqual(mergeAnnualReading(a,b),a)
+  assert.deepEqual(mergeAnnualReading(b,a),a)
+  assert.deepEqual(recordReadingRange(a,{bookCode:'GEN',start:1,end:1,date:'2026-12-19',today:'2026-12-20',updateExisting:true}).annual,a)
+  assert.deepEqual(normalizeAnnualReading(b,true),b)
+  assert.throws(()=>normalizeAnnualReading({2026:{'GEN:1':'2026-02-29'}},true))
 })
