@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Download, Check, Languages, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Search, Star, Grid2X2, List } from 'lucide-react'
 import { findItems } from './data/worshipSearch.js'
 import './worship.css'
+import ResponsiveReadings from './ResponsiveReadings.jsx'
 
 function translations(ko) {
 const labels = ko ? {
@@ -207,6 +208,7 @@ export default function Worship({lang}) {
     <div className="w-switch">{['hymns','korean','readings'].map(key=>
       <button key={key} aria-pressed={section===key} onClick={()=>{if(key!==section){setFavoritesOnly(false);setSavedOnly(false);setSection(key);choose(-1)}}}>{t[key]}</button>
     )}</div>
+    {section==='readings'?<ResponsiveReadings lang={lang}/>:<>
     {!current&&<>
       <form onSubmit={submit} className="w-find">
         <label><Search size={19}/><input type="search" enterKeyHint="search" maxLength={128} autoComplete="off" aria-label={prompt} placeholder={prompt} value={value} onChange={e=>setValue(e.target.value)}/></label>
@@ -263,6 +265,7 @@ export default function Worship({lang}) {
           <button key={item.url} onClick={()=>choose(i)}>{format.format(item.number)}</button>
         )}</div>
       </>}
+    </>}
   </section>
 }
 
