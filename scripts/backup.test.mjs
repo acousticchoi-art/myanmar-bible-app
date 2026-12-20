@@ -41,3 +41,23 @@ test('if storage fills up midway the previous records are restored',()=>{
   assert.throws(()=>writeRecords(storage,empty),/quota/)
   assert.deepEqual([...records],[['bible-verse-notes-v2','old notes']])
 })
+
+test('reading history and goals are backward compatible and merge without duplicates',()=>{
+  const old=parseBackup(JSON.stringify({format:'kyanza-personal-v1',...empty}))
+  const current={...empty,readingProgress:{2026:{'GEN:1':null}},readingGoal:6}
+  assert.deepEqual(mergeBackup(current,old,[]),current)
+  const file=makeBackup([],[],[],{2026:{'GEN:1':'2026-12-20T15:00:00'},2025:{'MAT:1':'2025-11-02T12:00:00'}},4)
+  const parsed=parseBackup(JSON.stringify(file))
+  const result=mergeBackup(current,parsed,[])
+  assert.equal(result.readingGoal,4)
+  assert.deepEqual(result.readingProgress,file.readingProgress)
+  assert.deepEqual(mergeBackup(result,parsed,[]),result)
+  assert.throws(()=>makeBackup([],[],[],{},101))
+})
+test('quota failure during goal restore rolls back reading history and other records',()=>{
+  const prior=new Map([['kyanza-reading-progress-v2','{"2026":{"GEN:2":null}}'],['bible-bookmarks','[]']])
+  const original=new Map(prior)
+  const storage={getItem:k=>prior.get(k)??null,setItem(k,v){if(k==='kyanza-reading-goal-v1')throw Error('quota');prior.set(k,v)},removeItem:k=>prior.delete(k)}
+  assert.throws(()=>writeRecords(storage,{...empty,readingProgress:{2026:{'GEN:1':null}},readingGoal:5}),/quota/)
+  assert.deepEqual(prior,original)
+})

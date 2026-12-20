@@ -6,7 +6,7 @@ export default function Backup({ko,records,allNotes,apply}){
   const [message,setMessage]=useState('')
   function download(){
     try{
-      const backup=makeBackup(allNotes(),records.bookmarks,records.highlights)
+      const backup=makeBackup(allNotes(),records.bookmarks,records.highlights,records.readingProgress,records.readingGoal)
       const link=document.createElement('a')
       link.href=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}))
       link.download='kyanza-'+new Date().toISOString().slice(0,10)+'.json'
@@ -36,11 +36,11 @@ export default function Backup({ko,records,allNotes,apply}){
   return <div className="options-group backup-panel">
     <div className="options-group-heading">{ko?'개인 기록 백업':'မှတ်တမ်းများ အရန်သိမ်းရန်'}</div>
     <div style={{padding:14,display:'grid',gap:10,fontSize:13,lineHeight:1.7}}>
-      <span>{ko?'메모, 북마크, 형광펜을 이 기기에 JSON 파일로 저장합니다. 파일은 암호화되지 않습니다.':'မှတ်စု၊ မှတ်သားချက်နှင့် အရောင်ခြယ်ထားချက်များကို စကားဝှက်မပါသော JSON ဖိုင်အဖြစ် သိမ်းပါမည်။'}</span>
+      <span>{ko?'메모, 북마크, 형광펜, 연도별 통독 기록 및 목표를 JSON 파일로 저장합니다. 파일은 암호화되지 않습니다.':'မှတ်စု၊ မှတ်သားချက်၊ အရောင်ခြယ်ထားချက်၊ နှစ်အလိုက် ဖတ်ရှုမှုမှတ်တမ်းနှင့် ရည်မှန်းချက်များကို စကားဝှက်မပါသော JSON ဖိုင်အဖြစ် သိမ်းပါမည်။'}</span>
       <button className="menu-return-button" onClick={download}>{ko?'백업 파일 저장':'အရန်ဖိုင် သိမ်းရန်'}</button>
       <label>{ko?'복원할 파일 선택':'ပြန်ထည့်မည့်ဖိုင် ရွေးရန်'}<input type="file" accept=".json,application/json" style={{display:'block',maxWidth:'100%',marginTop:6}} onChange={choose}/></label>
       {incoming&&<>
-        <span>{ko?'메모':'မှတ်စု'} {incoming.notes.length} · {ko?'북마크':'မှတ်သားချက်'} {incoming.bookmarks.length} · {ko?'형광펜':'အရောင်ခြယ်'} {incoming.highlights.length}</span>
+        <span>{ko?'메모':'မှတ်စု'} {incoming.notes.length} · {ko?'북마크':'မှတ်သားချက်'} {incoming.bookmarks.length} · {ko?'형광펜':'အရောင်ခြယ်'} {incoming.highlights.length} · {ko?'통독':'ဖတ်ရှုမှု'} {Object.values(incoming.readingProgress||{}).reduce((n,year)=>n+Object.keys(year).length,0)} {ko?'장':'အခန်း'}{incoming.readingGoal!==undefined&&<> · {ko?'하루 목표':'နေ့စဉ် ရည်မှန်းချက်'} {incoming.readingGoal}{ko?'장':' အခန်း'}</>}</span>
         <button className="menu-return-button" onClick={restore}>{ko?'기존 기록에 합치기':'မူလမှတ်တမ်းများနှင့် ပေါင်းရန်'}</button>
         <button className="menu-return-button" onClick={()=>setIncoming(null)}>{ko?'취소':'ပယ်ဖျက်ရန်'}</button>
       </>}

@@ -1,0 +1,105 @@
+import { books } from './burmeseBible.js'
+
+export const readingProgressKey='kyanza-reading-progress-v2'
+export const readingGoalKey='kyanza-reading-goal-v1'
+export const defaultReadingGoal=4
+const legacyReadingProgressKey='kyanza-reading-progress-v1'
+// The undated v1 tracker was introduced in December 2026.
+const legacyReadingYear=2026
+export const bibleChapterTotal=books.reduce((total,b)=>total+b.chapters,0)
+export const chapterKey=(book,chapter)=>book.code+':'+chapter
+export const validReadingKeys=new Set(books.flatMap(b=>Array.from({length:b.chapters},(_,i)=>chapterKey(b,i+1))))
+export const hasReadingRecord=(records,key)=>Object.prototype.hasOwnProperty.call(records,key)
+export const localReadingYear=()=>new Date().getFullYear()
+export const padReadingDate=n=>String(n).padStart(2,'0')
+export const readingDateKey=date=>date.getFullYear()+'-'+padReadingDate(date.getMonth()+1)+'-'+padReadingDate(date.getDate())
+export const readingTimestamp=date=>readingDateKey(date)+'T'+padReadingDate(date.getHours())+':'+padReadingDate(date.getMinutes())+':'+padReadingDate(date.getSeconds())
+
+function validTimestamp(stamp,year){
+  if(stamp===null)return true
+  if(typeof stamp!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(stamp)||stamp.slice(0,4)!==year)return false
+  const [y,m,d,h,min,s]=stamp.split(/[-T:]/).map(Number)
+  const lastDay=new Date(y,m,0).getDate()
+  return m>=1&&m<=12&&d>=1&&d<=lastDay&&h<=23&&min<=59&&s<=59
+}
+export function normalizeAnnualReading(value,strict=false){
+  const clean={}
+  const invalid=()=>{if(strict)throw Error('Invalid reading progress')}
+  if(!value||typeof value!=='object'||Array.isArray(value)){invalid();return clean}
+  for(const [year,records] of Object.entries(value)){
+    if(!/^\d{4}$/.test(year)||Number(year)<1900||!records||typeof records!=='object'||Array.isArray(records)){invalid();continue}
+    const valid={}
+    for(const [key,stamp] of Object.entries(records)){
+      if(!validReadingKeys.has(key)||!validTimestamp(stamp,year)){invalid();continue}
+      valid[key]=stamp
+    }
+    if(Object.keys(valid).length)clean[year]=valid
+  }
+  return clean
+}
+export function migrateUndatedReading(value){
+  if(!Array.isArray(value))return {}
+  const entries=[...new Set(value.filter(key=>typeof key==='string'&&validReadingKeys.has(key)))].map(key=>[key,null])
+  return entries.length?{[legacyReadingYear]:Object.fromEntries(entries)}:{}
+}
+export function loadReadingProgress(storage=localStorage){
+  try{
+    const annual=storage.getItem(readingProgressKey)
+    if(annual!==null)return normalizeAnnualReading(JSON.parse(annual))
+    return migrateUndatedReading(JSON.parse(storage.getItem(legacyReadingProgressKey)||'[]'))
+  }catch{return {}}
+}
+export function toggleAnnualReading(annual,key,date){
+  if(!validReadingKeys.has(key))return annual
+  const year=date.getFullYear(),records={...(annual[year]||{})}
+  if(hasReadingRecord(records,key))delete records[key]
+  else records[key]=readingTimestamp(date)
+  return {...annual,[year]:records}
+}
+export function mergeAnnualReading(current,incoming){
+  const merged=normalizeAnnualReading(current||{})
+  for(const [year,entries] of Object.entries(normalizeAnnualReading(incoming||{}))){
+    const records=merged[year]||{}
+    for(const [key,stamp] of Object.entries(entries)){
+      if(!hasReadingRecord(records,key)||(!records[key]&&stamp)||(stamp&&stamp<records[key]))records[key]=stamp
+    }
+    merged[year]=records
+  }
+  return merged
+}
+export function normalizeReadingGoal(value,fallback=defaultReadingGoal){
+  const n=Number(value)
+  return Number.isInteger(n)&&n>=1&&n<=30?n:fallback
+}
+export function loadReadingGoal(storage=localStorage){
+  try{return normalizeReadingGoal(storage.getItem(readingGoalKey))}catch{return defaultReadingGoal}
+}
+export function formatReadingDate(stamp,lang,short=false){
+  if(!stamp)return short?'—':lang==='ko'?'날짜 미상 (기존 기록)':'ရက်စွဲ မသိပါ (မူလမှတ်တမ်း)'
+  return short?stamp.slice(5,10).replace('-','.') : stamp.slice(0,10).replace(/-/g,'.')+' '+stamp.slice(11,16)
+}
+export function indexReadingDates(records){
+  const dates=new Map()
+  let unknown=0
+  for(const [key,stamp] of Object.entries(records||{})){
+    if(!stamp){unknown++;continue}
+    const day=stamp.slice(0,10)
+    const entries=dates.get(day)||[]
+    entries.push({key,stamp})
+    dates.set(day,entries)
+  }
+  for(const entries of dates.values())entries.sort((a,b)=>a.stamp.localeCompare(b.stamp))
+  return {dates,unknown}
+}
+export function monthReadingStats(records,year,month){
+  const prefix=year+'-'+padReadingDate(month)+'-'
+  const {dates,unknown}=indexReadingDates(records)
+  const monthDates=new Map([...dates].filter(([date])=>date.startsWith(prefix)))
+  return {dates:monthDates,unknown,days:monthDates.size,chapters:[...monthDates.values()].reduce((n,items)=>n+items.length,0),
+    firstWeekday:new Date(year,month-1,1).getDay(),numDays:new Date(year,month,0).getDate()}
+}
+export function remainingDailyChapters(completed,date){
+  const year=date.getFullYear()
+  const days=Math.max(1,Math.round((Date.UTC(year+1,0,1)-Date.UTC(year,date.getMonth(),date.getDate()))/86400000))
+  return Math.max(0,Math.ceil((bibleChapterTotal-completed)/days))
+}

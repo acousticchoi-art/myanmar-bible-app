@@ -1,4 +1,5 @@
 import { books } from './burmeseBible.js'
+import { readingProgressKey, readingGoalKey, normalizeAnnualReading, mergeAnnualReading, normalizeReadingGoal } from './readingProgress.js'
 
 const keys={notes:'bible-verse-notes-v2',bookmarks:'bible-bookmarks',highlights:'bible-highlights'}
 const format='kyanza-personal-v1'
@@ -26,11 +27,14 @@ function clean(data){
     return {id,book,chapter:Number(chapter),verses:verses.map(String),text,
       createdAt:Number.isFinite(createdAt)?createdAt:0,updatedAt:Number.isFinite(updatedAt)?updatedAt:0}
   })
-  return {format,bookmarks,highlights,notes}
+  const readingProgress=data.readingProgress===undefined?{}:normalizeAnnualReading(data.readingProgress,true)
+  const readingGoal=data.readingGoal
+  if(readingGoal!==undefined)check(Number.isInteger(readingGoal)&&normalizeReadingGoal(readingGoal,0)===readingGoal)
+  return {format,bookmarks,highlights,notes,readingProgress,...(readingGoal===undefined?{}:{readingGoal})}
 }
 
-export function makeBackup(notes,bookmarks,highlights){
-  return clean({format,notes,bookmarks,highlights})
+export function makeBackup(notes,bookmarks,highlights,readingProgress={},readingGoal){
+  return clean({format,notes,bookmarks,highlights,readingProgress,readingGoal})
 }
 
 export function parseBackup(text){
@@ -55,13 +59,16 @@ export function mergeBackup(current, incoming, allNotes){
     ids.add(id)
     existing.add(signature(note))
   }
-  return {notes,bookmarks:[...bookmarks.values()],highlights}
+  const readingProgress=mergeAnnualReading(current.readingProgress,incoming.readingProgress)
+  const readingGoal=incoming.readingGoal??current.readingGoal
+  return {notes,bookmarks:[...bookmarks.values()],highlights,readingProgress,...(readingGoal===undefined?{}:{readingGoal})}
 }
 
 export function writeRecords(storage,records){
   const previous=new Map()
   try {
-    for(const [field,key] of Object.entries(keys)){
+    const recordKeys={...keys,...(records.readingProgress!==undefined?{readingProgress:readingProgressKey}:{}),...(records.readingGoal!==undefined?{readingGoal:readingGoalKey}:{})}
+    for(const [field,key] of Object.entries(recordKeys)){
       const old=storage.getItem(key)
       storage.setItem(key,JSON.stringify(records[field]))
       previous.set(key,old)
