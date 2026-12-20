@@ -1,5 +1,6 @@
 import { books } from './burmeseBible.js'
-import { readingProgressKey, readingGoalKey, normalizeAnnualReading, mergeAnnualReading, normalizeReadingGoal } from './readingProgress.js'
+import { readingProgressKey, readingGoalKey, normalizeAnnualReading, mergeAnnualReading, normalizeReadingGoal, readingOrderKey, normalizeReadingOrder } from './readingProgress.js'
+import { mcheyneProgressKey, normalizeMcheyneProgress, mergeMcheyneProgress } from './mcheyne.js'
 
 const keys={notes:'bible-verse-notes-v2',bookmarks:'bible-bookmarks',highlights:'bible-highlights'}
 const format='kyanza-personal-v1'
@@ -30,11 +31,14 @@ function clean(data){
   const readingProgress=data.readingProgress===undefined?{}:normalizeAnnualReading(data.readingProgress,true)
   const readingGoal=data.readingGoal
   if(readingGoal!==undefined)check(Number.isInteger(readingGoal)&&normalizeReadingGoal(readingGoal,0)===readingGoal)
-  return {format,bookmarks,highlights,notes,readingProgress,...(readingGoal===undefined?{}:{readingGoal})}
+  const readingOrder=data.readingOrder
+  if(readingOrder!==undefined)check(typeof readingOrder==='string'&&normalizeReadingOrder(readingOrder,null)===readingOrder)
+  const mcheyneProgress=data.mcheyneProgress===undefined?undefined:normalizeMcheyneProgress(data.mcheyneProgress,true)
+  return {format,bookmarks,highlights,notes,readingProgress,...(readingGoal===undefined?{}:{readingGoal}),...(readingOrder===undefined?{}:{readingOrder}),...(mcheyneProgress===undefined?{}:{mcheyneProgress})}
 }
 
-export function makeBackup(notes,bookmarks,highlights,readingProgress={},readingGoal){
-  return clean({format,notes,bookmarks,highlights,readingProgress,readingGoal})
+export function makeBackup(notes,bookmarks,highlights,readingProgress={},readingGoal,readingOrder,mcheyneProgress){
+  return clean({format,notes,bookmarks,highlights,readingProgress,readingGoal,readingOrder,mcheyneProgress})
 }
 
 export function parseBackup(text){
@@ -61,13 +65,15 @@ export function mergeBackup(current, incoming, allNotes){
   }
   const readingProgress=mergeAnnualReading(current.readingProgress,incoming.readingProgress)
   const readingGoal=incoming.readingGoal??current.readingGoal
-  return {notes,bookmarks:[...bookmarks.values()],highlights,readingProgress,...(readingGoal===undefined?{}:{readingGoal})}
+  const readingOrder=incoming.readingOrder??current.readingOrder
+  const mcheyneProgress=current.mcheyneProgress!==undefined||incoming.mcheyneProgress!==undefined?mergeMcheyneProgress(current.mcheyneProgress,incoming.mcheyneProgress):undefined
+  return {notes,bookmarks:[...bookmarks.values()],highlights,readingProgress,...(readingGoal===undefined?{}:{readingGoal}),...(readingOrder===undefined?{}:{readingOrder}),...(mcheyneProgress===undefined?{}:{mcheyneProgress})}
 }
 
 export function writeRecords(storage,records){
   const previous=new Map()
   try {
-    const recordKeys={...keys,...(records.readingProgress!==undefined?{readingProgress:readingProgressKey}:{}),...(records.readingGoal!==undefined?{readingGoal:readingGoalKey}:{})}
+    const recordKeys={...keys,...(records.readingProgress!==undefined?{readingProgress:readingProgressKey}:{}),...(records.readingGoal!==undefined?{readingGoal:readingGoalKey}:{}),...(records.readingOrder!==undefined?{readingOrder:readingOrderKey}:{}),...(records.mcheyneProgress!==undefined?{mcheyneProgress:mcheyneProgressKey}:{})}
     for(const [field,key] of Object.entries(recordKeys)){
       const old=storage.getItem(key)
       storage.setItem(key,JSON.stringify(records[field]))

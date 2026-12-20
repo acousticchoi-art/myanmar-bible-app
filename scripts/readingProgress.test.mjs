@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { books } from '../src/data/burmeseBible.js'
-import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate } from '../src/data/readingProgress.js'
+import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder } from '../src/data/readingProgress.js'
 test('a new year never clears prior completion dates',()=>{
   assert.equal(bibleChapterTotal,1189)
   let a=toggleAnnualReading({},'GEN:1',new Date(2026,11,31,23,59,59))
@@ -92,4 +92,15 @@ test('same-day manual correction retains a known time and backup merges prefer i
   assert.deepEqual(recordReadingRange(a,{bookCode:'GEN',start:1,end:1,date:'2026-12-19',today:'2026-12-20',updateExisting:true}).annual,a)
   assert.deepEqual(normalizeAnnualReading(b,true),b)
   assert.throws(()=>normalizeAnnualReading({2026:{'GEN:1':'2026-02-29'}},true))
+})
+
+test('New Testament first and parallel recommendations honor completed chapters',()=>{
+  assert.deepEqual(planUnreadChapters({},4,'new-testament').map(r=>[r.book.code,r.start,r.end]),[['MAT',1,4]])
+  const today='2026-12-20'
+  const ranges=planUnreadChapters({},4,'parallel',today)
+  assert.deepEqual(new Set(ranges.map(r=>r.book.code)),new Set(['GEN','MAT']))
+  const next=planUnreadChapters({'GEN:1':today,'GEN:2':today},2,'parallel',today)
+  assert.deepEqual(next.map(r=>[r.book.code,r.start,r.end]),[['MAT',1,2]])
+  assert.equal(loadReadingOrder({getItem:()=>'"mcheyne"'}),'mcheyne')
+  assert.equal(normalizeReadingOrder('invalid'),'canonical')
 })

@@ -67,3 +67,16 @@ test('date-only completion survives backup serialization and merge',()=>{
   const parsed=parseBackup(JSON.stringify(file))
   assert.equal(mergeBackup(empty,parsed,[]).readingProgress[2026]['GEN:1'],'2026-12-19')
 })
+
+test('plan mode and repeated-reading checklist survive backup and merge',()=>{
+  const plan={2026:{'01-01:0':'2026-01-01','01-01:1':'2026-01-01'}}
+  const file=makeBackup([],[],[],{},4,'mcheyne',plan)
+  const parsed=parseBackup(JSON.stringify(file))
+  assert.equal(parsed.readingOrder,'mcheyne')
+  assert.deepEqual(parsed.mcheyneProgress,plan)
+  const old=parseBackup(JSON.stringify(makeBackup([],[],[])))
+  assert.equal(mergeBackup({...empty,readingOrder:'parallel'},old,[]).readingOrder,'parallel')
+  assert.deepEqual(mergeBackup(empty,parsed,[]).mcheyneProgress,plan)
+  assert.throws(()=>makeBackup([],[],[],{},4,'bogus',plan))
+  assert.throws(()=>makeBackup([],[],[],{},4,'mcheyne',{2026:{'01-01:9':'2026-01-01'}}))
+})

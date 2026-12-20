@@ -2,6 +2,10 @@ import { books } from './burmeseBible.js'
 
 export const readingProgressKey='kyanza-reading-progress-v2'
 export const readingGoalKey='kyanza-reading-goal-v1'
+export const readingOrderKey='kyanza-reading-order-v1'
+export const readingOrders=[{id:'canonical',ko:'성경 순서',my:'ကျမ်းစာအစဉ်'},{id:'new-testament',ko:'신약 먼저',my:'ဓမ္မသစ် အရင်'},{id:'parallel',ko:'구약·신약 병행',my:'ဓမ္မဟောင်း/သစ် တွဲဖတ်'},{id:'mcheyne',ko:'맥체인 성경읽기',my:'မက်ချိန်း ကျမ်းစာဖတ်စဉ်'}]
+export function normalizeReadingOrder(value,fallback='canonical'){return readingOrders.some(o=>o.id===value)?value:fallback}
+export function loadReadingOrder(storage=localStorage){try{return normalizeReadingOrder(JSON.parse(storage.getItem(readingOrderKey)||'null'))}catch{return 'canonical'}}
 export const defaultReadingGoal=4
 const legacyReadingProgressKey='kyanza-reading-progress-v1'
 // The undated v1 tracker was introduced in December 2026.
@@ -15,7 +19,7 @@ export const padReadingDate=n=>String(n).padStart(2,'0')
 export const readingDateKey=date=>date.getFullYear()+'-'+padReadingDate(date.getMonth()+1)+'-'+padReadingDate(date.getDate())
 export const readingTimestamp=date=>readingDateKey(date)+'T'+padReadingDate(date.getHours())+':'+padReadingDate(date.getMinutes())+':'+padReadingDate(date.getSeconds())
 
-function validTimestamp(stamp,year){
+export function validTimestamp(stamp,year){
   if(stamp===null)return true
   if(typeof stamp!=='string'||!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2})?$/.test(stamp)||stamp.slice(0,4)!==year)return false
   const [y,m,d,h=0,min=0,s=0]=stamp.split(/[-T:]/).map(Number)
@@ -109,20 +113,46 @@ export function remainingDailyChapters(completed,date){
 }
 
 /** Canonical order, skipping every completed chapter, with adjacent ranges grouped. */
-export function planUnreadChapters(records,limit){
-  let remaining=Math.min(30,Math.max(0,Math.trunc(Number(limit)||0)))
-  const ranges=[]
-  for(const book of books){
-    for(let chapter=1;chapter<=book.chapters&&remaining>0;chapter++){
-      if(hasReadingRecord(records,chapterKey(book,chapter)))continue
-      const last=ranges.at(-1)
-      if(last?.book.code===book.code&&last.end+1===chapter)last.end=chapter
-      else ranges.push({book,start:chapter,end:chapter})
-      remaining--
+const ntStart=books.findIndex(book=>book.code==='MAT')
+const oldTestament=books.slice(0,ntStart),newTestament=books.slice(ntStart)
+const ntCodes=new Set(newTestament.map(b=>b.code))
+function unreadEntries(group,records,limit){
+  const out=[]
+  for(const book of group){
+    for(let chapter=1;chapter<=book.chapters&&out.length<limit;chapter++){
+      if(!hasReadingRecord(records,chapterKey(book,chapter)))out.push({book,chapter})
     }
-    if(!remaining)break
+    if(out.length>=limit)break
+  }
+  return out
+}
+function groupUnread(entries){
+  const ranges=[]
+  for(const {book,chapter} of entries){
+    const last=ranges.at(-1)
+    if(last?.book.code===book.code&&last.end+1===chapter)last.end=chapter
+    else ranges.push({book,start:chapter,end:chapter})
   }
   return ranges
+}
+export function planUnreadChapters(records,limit,order='canonical',today=''){
+  const remaining=Math.min(30,Math.max(0,Math.trunc(Number(limit)||0)))
+  if(!remaining)return []
+  if(order!=='parallel')return groupUnread(unreadEntries(order==='new-testament'?[...newTestament,...oldTestament]:books,records,remaining))
+  const queues=[unreadEntries(oldTestament,records,remaining),unreadEntries(newTestament,records,remaining)]
+  const counts=[0,0],selected=[[],[]]
+  if(today)for(const [key,stamp] of Object.entries(records))if(stamp?.slice(0,10)===today)counts[ntCodes.has(key.split(':')[0])?1:0]++
+  // When a single chapter is planned, alternate the preferred testament by date.
+  const tie=today?Math.floor(Date.parse(today)/86400000)%2:0
+  let first=-1
+  for(let n=0;n<remaining;n++){
+    let side=counts[0]===counts[1]?tie:counts[0]<counts[1]?0:1
+    if(!queues[side].length)side=1-side
+    if(!queues[side].length)break
+    if(first<0)first=side
+    selected[side].push(queues[side].shift());counts[side]++
+  }
+  return first<0?[]:[...groupUnread(selected[first]),...groupUnread(selected[1-first])]
 }
 function offsetReadingDate(day,offset){
   const date=new Date(day+'T12:00:00')

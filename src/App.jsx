@@ -1,4 +1,5 @@
-import { readingProgressKey, readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, toggleAnnualReading, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity, recordReadingRange } from './data/readingProgress.js'
+import { readingProgressKey, readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, toggleAnnualReading, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity, recordReadingRange, readingOrderKey, readingOrders, loadReadingOrder, normalizeReadingOrder } from './data/readingProgress.js'
+import { mcheyneDay, loadMcheyneProgress, mcheynePortionTotal, toggleMcheynePortion, saveMcheyneRecords } from './data/mcheyne.js'
 import { verseCounts } from './data/verseCounts.generated.js'
 import { useReadingPosition } from './useReadingPosition.js'
 import { bookLoaders, useReaderBook, useWarmBook } from './useReaderBook.js'
@@ -442,15 +443,15 @@ function ChapterCompletion({lang,book,chapter,records,year,onToggle,onTracker,pe
     {persistError&&<p role="alert" style={{fontSize:12,color:'var(--muted)',margin:0}}>{ko?'기기 저장 공간을 확인해 주세요. 완료 기록 저장에 실패했습니다.':'မှတ်တမ်း သိမ်း၍မရပါ။ စက်၏ နေရာလွတ်ကို စစ်ဆေးပါ။'}</p>}
   </div>
 }
-function ReadingGoalCard({lang,annual,records,today,goal,onGoalChange,completed,localBookName,onNavigate}){
+function ReadingGoalCard({lang,annual,records,today,goal,order,onGoalChange,completed,localBookName,onNavigate}){
   const ko=lang==='ko'
   const date=new Date(today+'T12:00:00')
   const activity=readingActivity(annual,today)
   const count=activity.todayCount
   const remaining=Math.max(0,goal-count)
-  const plan=planUnreadChapters(records,remaining)
+  const plan=planUnreadChapters(records,remaining,order,today)
   const plannedCount=plan.reduce((sum,range)=>sum+range.end-range.start+1,0)
-  const next=remaining===0?planUnreadChapters(records,1)[0]:null
+  const next=remaining===0?planUnreadChapters(records,1,order,today)[0]:null
   const required=remainingDailyChapters(completed,date)
   return <section style={{display:'grid',gap:10,border:'1px solid var(--line)',borderRadius:14,background:'var(--surface)',padding:14}}>
     <label style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,fontSize:13,fontWeight:700}}>
@@ -565,13 +566,54 @@ function ReadingEntryForm({lang,annual,today,viewBook,viewChapter,localBookName,
     {message&&<small role={error?'alert':'status'} style={{fontWeight:650,color:'var(--accent)',lineHeight:1.6}}>{message}</small>}
   </form>
 }
-function ReadingTracker({lang,annual,currentYear,today,goal,onGoalChange,viewBook,viewChapter,localBookName,onToggle,onNavigate,onRecord,persistError}){
+function McheynePlan({lang,year,currentYear,today,selectedDate,onDateChange,records,localBookName,onNavigate,onToggle}){
+  const ko=lang==='ko'
+  const date=selectedDate.slice(0,4)===String(year)?selectedDate:(year===currentYear?today:year+'-01-01')
+  const portions=mcheyneDay(date)
+  const count=portions.filter((_,i)=>hasReadingRecord(records,date.slice(5)+':'+i)).length
+  const total=Object.keys(records).length
+  const editable=year===currentYear&&date<=today
+  const min=year+'-01-01',max=year+'-12-31'
+  const move=offset=>{
+    const next=new Date(date+'T12:00:00')
+    next.setDate(next.getDate()+offset)
+    const day=readingDateKey(next)
+    if(day>=min&&day<=max)onDateChange(day)
+  }
+  const [error,setError]=useState(false)
+  const toggle=index=>{try{onToggle(date,index);setError(false)}catch{setError(true)}}
+  return <section style={{display:'grid',gap:12,border:'1px solid var(--line)',borderRadius:14,background:'var(--surface)',padding:13}}>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><strong style={{fontSize:15}}>{ko?'맥체인 성경읽기':'မက်ချိန်း ကျမ်းစာဖတ်စဉ်'}</strong><small style={{fontSize:12,color:'var(--accent)',fontWeight:700}}>{total} / {mcheynePortionTotal} {ko?'본문':' ကျမ်းပိုဒ်'}</small></div>
+    <ReadingProgressBar label={ko?'맥체인 연간 완료율':'မက်ချိန်း နှစ်စဉ် ဖတ်ရှုပြီးမှု'} value={total} total={mcheynePortionTotal}/>
+    <div style={{display:'grid',gridTemplateColumns:'40px minmax(0,1fr) 40px',gap:7,alignItems:'center'}}>
+      <button type="button" disabled={date===min} onClick={()=>move(-1)} aria-label={ko?'이전 읽기 날짜':'ယခင် ဖတ်ရှုရက်'} className="menu-return-button" style={{minHeight:42,padding:0,justifyContent:'center'}}><ChevronLeft size={18}/></button>
+      <input type="date" aria-label={ko?'맥체인 읽기 날짜':'မက်ချိန်း ဖတ်ရှုရက်'} value={date} min={min} max={max} onChange={e=>{if(e.target.value>=min&&e.target.value<=max){onDateChange(e.target.value);setError(false)}}} style={{font:'inherit',fontSize:16,padding:'7px 8px',minWidth:0,width:'100%',boxSizing:'border-box',minHeight:42,color:'var(--text)',background:'var(--surface2)',border:'1px solid var(--line)',borderRadius:9}}/>
+      <button type="button" disabled={date===max} onClick={()=>move(1)} aria-label={ko?'다음 읽기 날짜':'နောက် ဖတ်ရှုရက်'} className="menu-return-button" style={{minHeight:42,padding:0,justifyContent:'center'}}><ChevronRight size={18}/></button>
+    </div>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><strong style={{fontSize:13}}>{ko?'지정 본문':'သတ်မှတ်ထားသော ကျမ်းပိုဒ်'} · {count} / {portions.length}</strong>{year===currentYear&&date!==today&&<button type="button" className="menu-return-button" onClick={()=>onDateChange(today)} style={{minHeight:35,fontSize:12}}>{ko?'오늘':'ယနေ့'}</button>}</div>
+    {!portions.length&&<p style={{margin:0,color:'var(--muted)',fontSize:13}}>{ko?'2월 29일은 보충 읽기 또는 묵상일입니다.':'ဖေဖော်ဝါရီ ၂၉ ရက်တွင် ကျန်ရှိသည်များ ဖတ်ရန် သို့မဟုတ် ဆင်ခြင်ရန် ဖြစ်ပါသည်။'}</p>}
+    {portions.map(({book,reference,starts},i)=>{
+      const id=date.slice(5)+':'+i,checked=hasReadingRecord(records,id)
+      const name=localBookName(book),label=name+' '+reference.replace(/-/g,'~')
+      return <div key={id} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 43px',alignItems:'center',gap:7,border:'1px solid '+(checked?'var(--accent)':'var(--line)'),borderRadius:10,padding:6,background:'var(--surface2)'}}>
+        <div style={{minWidth:0,display:'grid',gap:3}}>
+          {starts.map(({chapter,verse,part},n)=><button type="button" key={part} className="menu-return-button" onClick={()=>onNavigate(book,chapter,verse)} style={{minHeight:41,justifyContent:'space-between',textAlign:'start',background:'transparent',border:0,padding:'5px 7px',gap:5}}><span style={{display:'flex',gap:6,alignItems:'center',minWidth:0}}><BookOpen size={16} style={{flexShrink:0}}/><strong style={{fontSize:13,overflowWrap:'anywhere'}}>{name} {part.replace(/-/g,'~')}</strong></span><ChevronRight size={15} style={{flexShrink:0}}/></button>)}
+        </div>
+        <button type="button" aria-label={(ko?'맥체인 완료 ':'မက်ချိန်း ဖတ်ပြီး ')+label} aria-pressed={checked} disabled={!editable} onClick={()=>toggle(i)} style={{width:43,minHeight:43,border:'1px solid '+(checked?'var(--accent)':'var(--line)'),borderRadius:9,background:checked?'#216fc5':'var(--surface)',color:checked?'#fff':'var(--muted)',display:'grid',placeItems:'center',opacity:editable?1:.65}}>{checked?<Check size={21}/>:<span style={{width:18,height:18,border:'1.5px solid currentColor',borderRadius:4}}/>}</button>
+      </div>
+    })}
+    {error&&<p role="alert" style={{margin:0,fontSize:12,color:'var(--muted)'}}>{ko?'기록 저장에 실패했습니다. 저장 공간을 확인해 주세요.':'မှတ်တမ်း သိမ်း၍မရပါ။ နေရာလွတ် စစ်ဆေးပါ။'}</p>}
+    {editable&&portions.length>0&&count===portions.length&&<small role="status" style={{color:'var(--accent)',fontWeight:700}}>{ko?'이 날짜의 읽기를 완료했습니다!':'ဤရက်၏ ကျမ်းစာဖတ်ရှုမှု ပြီးပါပြီ။'}</small>}
+    <small style={{fontSize:11,color:'var(--muted)',lineHeight:1.6}}>{ko?'날짜별 본문 완료는 중복 읽기도 별도로 기록합니다. 장 전체를 읽으면 연간 통독표에 추가되며, 맥체인 체크를 취소해도 기존 장 통독 기록은 유지됩니다.':'ရက်အလိုက် ကျမ်းပိုဒ်ဖတ်ပြီးမှုကို ထပ်မံဖတ်ခြင်းအပါအဝင် သီးခြား မှတ်ထားသည်။ အခန်းတစ်ခန်းလုံး ဖတ်ပြီးပါက နှစ်စဉ်စာရင်းတွင် ထည့်မည်။ မက်ချိန်း အမှတ်ကို ပယ်ဖျက်လျှင်လည်း မူလမှတ်တမ်းများကို ထိန်းထားမည်။'}</small>
+  </section>
+}
+function ReadingTracker({lang,annual,currentYear,today,goal,order,onOrderChange,onGoalChange,viewBook,viewChapter,localBookName,onToggle,onNavigate,onRecord,persistError,mcheyneProgress,mcheyneDate,onMcheyneDate,onMcheyneToggle}){
   const ko=lang==='ko'
   const [year,setYear]=useState(currentYear)
   const [trackerView,setTrackerView]=useState('books')
   const [entryOpen,setEntryOpen]=useState(false)
   useEffect(()=>{setYear(currentYear);setEntryOpen(false)},[currentYear])
-  const years=[...new Set([currentYear,...Object.keys(annual).map(Number).filter(Number.isInteger)])].sort((a,b)=>b-a)
+  const years=[...new Set([currentYear,...Object.keys(annual).map(Number).filter(Number.isInteger),...Object.keys(mcheyneProgress).map(Number).filter(Number.isInteger)])].sort((a,b)=>b-a)
   const records=annual[year]||{}
   const completed=new Set(Object.keys(records))
   const isCurrent=year===currentYear
@@ -594,11 +636,12 @@ function ReadingTracker({lang,annual,currentYear,today,goal,onGoalChange,viewBoo
         <span>{ko?'읽은 장':'ဖတ်ပြီးသော အခန်း'}</span><strong>{completed.size.toLocaleString()} / {bibleChapterTotal.toLocaleString()}</strong>
       </div>
       {completed.size===bibleChapterTotal?<p role="status" style={{margin:0,fontWeight:700,color:'var(--accent)'}}>{ko?'성경 66권 통독을 완료했습니다!':'သမ္မာကျမ်းစာ ၆၆ အုပ် အစအဆုံး ဖတ်ပြီးပါပြီ။'}</p>:!isCurrent&&<small style={{color:'var(--muted)'}}>{ko?'지난 연도 기록 (보기 전용)':'ယခင်နှစ် မှတ်တမ်း (ကြည့်ရန်သာ)'}</small>}
+      {isCurrent&&<label style={{display:'grid',gridTemplateColumns:'minmax(65px,1fr) minmax(0,2fr)',alignItems:'center',gap:7,fontSize:13,fontWeight:700}}><span>{ko?'통독 방식':'ကျမ်းစာဖတ်စဉ်'}</span><select aria-label={ko?'통독 방식':'ကျမ်းစာဖတ်စဉ်'} value={order} onChange={e=>onOrderChange(e.target.value)} style={{minHeight:42,minWidth:0,width:'100%',border:'1px solid var(--line)',borderRadius:9,background:'var(--surface2)',color:'var(--text)',font:'inherit',fontSize:15,padding:'7px 8px'}}>{readingOrders.map(o=><option key={o.id} value={o.id}>{ko?o.ko:o.my}</option>)}</select></label>}
       {isCurrent&&<button type="button" className="menu-return-button" aria-expanded={entryOpen} onClick={()=>setEntryOpen(open=>!open)} style={{minHeight:43,width:'100%',justifyContent:'space-between',gap:8,textAlign:'start'}}><span style={{display:'flex',alignItems:'center',gap:7}}><CalendarDays size={17}/>{ko?'여러 장 기록·날짜 수정':'အခန်းများ မှတ်ရန် / ရက်စွဲပြင်ရန်'}</span>{entryOpen?<ChevronDown size={17}/>:<ChevronRight size={17}/>}</button>}
       {persistError&&<p role="alert" style={{margin:0,fontSize:12}}>{ko?'완료 기록을 기기에 저장하지 못했습니다.':'ဖတ်ပြီးသော မှတ်တမ်းများ သိမ်း၍မရပါ။'}</p>}
     </section>
     {isCurrent&&entryOpen&&<ReadingEntryForm key={currentYear} lang={lang} annual={annual} today={today} viewBook={viewBook} viewChapter={viewChapter} localBookName={localBookName} onSave={onRecord} onClose={()=>setEntryOpen(false)}/>}
-    {isCurrent&&<ReadingGoalCard lang={lang} annual={annual} records={records} today={today} goal={goal} onGoalChange={onGoalChange} completed={completed.size} localBookName={localBookName} onNavigate={onNavigate}/>}
+    {order==='mcheyne'?<McheynePlan lang={lang} year={year} currentYear={currentYear} today={today} selectedDate={mcheyneDate} onDateChange={onMcheyneDate} records={mcheyneProgress[year]||{}} localBookName={localBookName} onNavigate={onNavigate} onToggle={onMcheyneToggle}/>:isCurrent&&<ReadingGoalCard lang={lang} annual={annual} records={records} today={today} goal={goal} order={order} onGoalChange={onGoalChange} completed={completed.size} localBookName={localBookName} onNavigate={onNavigate}/>}
     <div className="option-language-picker" role="group" aria-label={ko?'통독 기록 보기':'ဖတ်ရှုမှုမှတ်တမ်း ကြည့်ရန်'} style={{padding:0}}>
       <button type="button" className={trackerView==='books'?'active':''} aria-pressed={trackerView==='books'} onClick={()=>setTrackerView('books')}>{ko?'성경별 기록':'ကျမ်းစာအုပ်အလိုက်'}</button>
       <button type="button" className={trackerView==='calendar'?'active':''} aria-pressed={trackerView==='calendar'} onClick={()=>setTrackerView('calendar')}>{ko?'통독 달력':'ဖတ်ရှုမှု ပြက္ခဒိန်'}</button>
@@ -778,6 +821,22 @@ export default function App() {
   const [todayReadingDate,setTodayReadingDate]=useState(()=>readingDateKey(new Date()))
   const currentReadingYear=Number(todayReadingDate.slice(0,4))
   const [dailyReadingGoal,setDailyReadingGoal]=useState(loadReadingGoal)
+  const [readingOrder,setReadingOrder]=useState(loadReadingOrder)
+  const [mcheyneProgress,setMcheyneProgress]=useState(loadMcheyneProgress)
+  const [mcheyneDate,setMcheyneDate]=useState(()=>readingDateKey(new Date()))
+  const changeReadingOrder=value=>{
+    const order=normalizeReadingOrder(value)
+    try{localStorage.setItem(readingOrderKey,JSON.stringify(order));setReadingOrder(order);setReadingProgressError(false)}
+    catch{setReadingProgressError(true)}
+  }
+  const toggleMcheyneReading=(date,slot)=>{
+    const now=new Date()
+    const next=toggleMcheynePortion(mcheyneProgress,annualReading,date,slot,now)
+    try{saveMcheyneRecords(localStorage,next)}
+    catch(error){setReadingProgressError(true);throw error}
+    setMcheyneProgress(next.progress);setAnnualReading(next.annual)
+    setTodayReadingDate(readingDateKey(now));setReadingProgressError(false)
+  }
   const changeReadingGoal=value=>{
     const goal=normalizeReadingGoal(value)
     try{localStorage.setItem(readingGoalKey,String(goal));setDailyReadingGoal(goal);setReadingProgressError(false)}
@@ -1476,7 +1535,7 @@ export default function App() {
         <button type="button" className={historyView==='recent'?'active':''} aria-pressed={historyView==='recent'} onClick={()=>{setHistoryView('recent');window.scrollTo({top:0,behavior:'instant'})}}>{lang==='ko'?'최근 읽기':'နောက်ဆုံးဖတ်ရှုမှု'}</button>
         <button type="button" className={historyView==='tracker'?'active':''} aria-pressed={historyView==='tracker'} onClick={()=>{setHistoryView('tracker');window.scrollTo({top:0,behavior:'instant'})}}>{lang==='ko'?'성경 통독':'ကျမ်းစာ အစအဆုံးဖတ်ခြင်း'}</button>
       </div>
-      {historyView==='tracker'?<ReadingTracker lang={lang} annual={annualReading} currentYear={currentReadingYear} today={todayReadingDate} goal={dailyReadingGoal} onGoalChange={changeReadingGoal} viewBook={book} viewChapter={chapter} localBookName={localBookName} onToggle={toggleReadingChapter} onNavigate={navigateToPassage} onRecord={saveReadingRange} persistError={readingProgressError}/>:history.length===0?<p className="empty-state">{lang==='ko'?'읽은 기록이 없습니다.':'မှတ်တမ်းမရှိသေးပါ။'}</p>:history.map(x=><button className="book-result" key={x.book+':'+x.chapter} onClick={()=>{const b=books.find(y=>y.code===x.book);if(b){setBook(b);setChapter(x.chapter);setTab('read',true)}}}><CalendarDays/><span>{books.find(b=>b.code===x.book)?localBookName(books.find(b=>b.code===x.book)):x.bookName} {lang==='ko'?x.chapter+'장':'အခန်းကြီး '+x.chapter}</span><ChevronRight/></button>)}
+      {historyView==='tracker'?<ReadingTracker lang={lang} annual={annualReading} currentYear={currentReadingYear} today={todayReadingDate} goal={dailyReadingGoal} order={readingOrder} onOrderChange={changeReadingOrder} onGoalChange={changeReadingGoal} mcheyneProgress={mcheyneProgress} mcheyneDate={mcheyneDate} onMcheyneDate={setMcheyneDate} onMcheyneToggle={toggleMcheyneReading} viewBook={book} viewChapter={chapter} localBookName={localBookName} onToggle={toggleReadingChapter} onNavigate={navigateToPassage} onRecord={saveReadingRange} persistError={readingProgressError}/>:history.length===0?<p className="empty-state">{lang==='ko'?'읽은 기록이 없습니다.':'မှတ်တမ်းမရှိသေးပါ။'}</p>:history.map(x=><button className="book-result" key={x.book+':'+x.chapter} onClick={()=>{const b=books.find(y=>y.code===x.book);if(b){setBook(b);setChapter(x.chapter);setTab('read',true)}}}><CalendarDays/><span>{books.find(b=>b.code===x.book)?localBookName(books.find(b=>b.code===x.book)):x.bookName} {lang==='ko'?x.chapter+'장':'အခန်းကြီး '+x.chapter}</span><ChevronRight/></button>)}
     </section> : <section className="reader options-page">
       <div className="menu-page-heading options-page-title">
         <h1>{activeOption?activeOption[lang==='ko'?2:3]:optionTitle}</h1>
@@ -1516,8 +1575,8 @@ export default function App() {
     </div>)}
     <p style={{margin:0,fontSize:11,color:'var(--muted)',lineHeight:1.6}}>{lang==='ko'?'저장된 성경과 메모는 이 기기에 보관됩니다. 저장 공간을 확보하고 홈 화면에 앱을 추가하면 오프라인 실행이 더 편리합니다.':'ကျမ်းစာနှင့် မှတ်စုများကို ဤစက်တွင် သိမ်းထားပါသည်။ နေရာလွတ်ရှိရန် စစ်ဆေးပါ။'}</p>
   </div></div>}
-      {optionPage==='backup'&&<DeferredError ko={lang==='ko'}><Suspense fallback={<DeferredLoading ko={lang==='ko'}/>}><Backup ko={lang==='ko'} records={{notes:verseNotes,bookmarks,highlights:marked,readingProgress:annualReading,readingGoal:dailyReadingGoal}} allNotes={collectNotes}
-    apply={next=>{setVerseNotes(next.notes);setBookmarks(next.bookmarks);setMarked(next.highlights);setAnnualReading(next.readingProgress);setDailyReadingGoal(next.readingGoal??dailyReadingGoal)}}/></Suspense></DeferredError>}
+      {optionPage==='backup'&&<DeferredError ko={lang==='ko'}><Suspense fallback={<DeferredLoading ko={lang==='ko'}/>}><Backup ko={lang==='ko'} records={{notes:verseNotes,bookmarks,highlights:marked,readingProgress:annualReading,readingGoal:dailyReadingGoal,readingOrder,mcheyneProgress}} allNotes={collectNotes}
+    apply={next=>{setVerseNotes(next.notes);setBookmarks(next.bookmarks);setMarked(next.highlights);setAnnualReading(next.readingProgress);setDailyReadingGoal(next.readingGoal??dailyReadingGoal);setReadingOrder(next.readingOrder??readingOrder);setMcheyneProgress(next.mcheyneProgress??mcheyneProgress)}}/></Suspense></DeferredError>}
       {optionPage==='language'&&<div className="options-group"><div className="options-group-heading">{lang==='ko'?'앱 언어':'အက်ပ်ဘာသာစကား'}</div><div className="option-language-picker"><button className={lang==='ko'?'active':''} onClick={()=>changeLang('ko')} aria-pressed={lang==='ko'}>한국어</button><button className={lang==='my'?'active':''} onClick={()=>changeLang('my')} aria-pressed={lang==='my'}>မြန်မာ</button></div></div>}
       {optionPage==='reading'&&<div className="options-group"><div className="options-group-heading">{lang==='ko'?'읽기 환경':'ဖတ်ရှုမှုအပြင်အဆင်'}</div>{!installed&&<button className="option-row" onClick={()=>{setInstallHelp(false);setShowInstall(true)}}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'앱 설치':'အက်ပ် ထည့်သွင်းရန်'}</strong><small>{lang==='ko'?'홈 화면에 Kyansar 추가':'ပင်မမျက်နှာပြင်တွင် Kyansar ထည့်ရန်'}</small></span><span className="option-chevron">›</span></button>}<button className="option-row" onClick={()=>setDark(!dark)}><span className="option-row-icon">{dark?<Moon size={18}/>:<Sun size={18}/>}</span><span className="option-row-copy"><strong>{lang==='ko'?'화면 테마':'မျက်နှာပြင်ပုံစံ'}</strong><small>{lang==='ko'?'밝게 또는 어둡게':'အလင်း သို့မဟုတ် အမှောင်'}</small></span><span className="option-status">{dark?(lang==='ko'?'다크':'အမှောင်'):(lang==='ko'?'라이트':'အလင်း')}</span></button><button className="option-row" data-version-toggle="true" aria-expanded={showVersions} aria-controls={showVersions?"translation-panel":undefined} onClick={toggleVersions}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'성경 번역본':'ကျမ်းစာဘာသာပြန်'}</strong><small>{lang==='ko'?'읽을 역본과 함께 보기 설정':'ဖတ်မည့်ဘာသာပြန်ကို ရွေးချယ်ရန်'}</small></span><span className="option-chevron">›</span></button></div>}
     </section>}
