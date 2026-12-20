@@ -110,3 +110,45 @@ export function saveMcheyneRecords(storage,{progress,annual}){
   try{storage.setItem(readingProgressKey,JSON.stringify(annual))}
   catch(error){if(previous===null)storage.removeItem(mcheyneProgressKey);else storage.setItem(mcheyneProgressKey,previous);throw error}
 }
+
+export function mcheyneMonthStats(records,year,month){
+  const numDays=new Date(year,month,0).getDate()
+  const days=Array.from({length:numDays},(_,i)=>{
+    const day=String(month).padStart(2,'0')+'-'+String(i+1).padStart(2,'0')
+    const total=parsed[day]?.length||0
+    let checked=0
+    for(let slot=0;slot<total;slot++)if(hasReadingRecord(records,day+':'+slot))checked++
+    return {date:year+'-'+day,day:i+1,checked,total}
+  })
+  return {days,firstWeekday:new Date(year,month-1,1).getDay(),completeDays:days.filter(d=>d.total&&d.checked===d.total).length,
+    plannedDays:days.filter(d=>d.total).length,checked:days.reduce((n,d)=>n+d.checked,0),total:days.reduce((n,d)=>n+d.total,0)}
+}
+export function firstPendingMcheyneDate(records,year,today){
+  for(const day of Object.keys(parsed).sort()){
+    const date=year+'-'+day
+    if(date>today)break
+    if(parsed[day].some((_,slot)=>!hasReadingRecord(records,day+':'+slot)))return date
+  }
+  return null
+}
+export function nextMcheyneSlot(records,date,slot){
+  const portions=mcheyneDay(date),day=date.slice(5,10)
+  for(let offset=1;offset<portions.length;offset++){
+    const candidate=(slot+offset)%portions.length
+    if(!hasReadingRecord(records,day+':'+candidate))return candidate
+  }
+  return null
+}
+export function mcheyneReaderEnd(context,bookCode,chapter,today){
+  if(!context||context.date>today||context.date.slice(0,4)!==today.slice(0,4))return null
+  const portion=mcheyneDay(context.date)[context.slot]
+  if(!portion||portion.book.code!==bookCode)return null
+  const last=portion.segments.at(-1)
+  if(last?.key!==bookCode+':'+chapter)return null
+  return {portion,endVerse:last.to}
+}
+export function containsMcheyneVerse(number,target){
+  if(!Number.isFinite(target))return false
+  const [start,end=start]=String(number).split(/[-–]/).map(Number)
+  return Number.isFinite(start)&&Number.isFinite(end)&&start<=target&&target<=end
+}
