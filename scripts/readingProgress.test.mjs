@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { books } from '../src/data/burmeseBible.js'
-import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder } from '../src/data/readingProgress.js'
+import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal } from '../src/data/readingProgress.js'
 test('a new year never clears prior completion dates',()=>{
   assert.equal(bibleChapterTotal,1189)
   let a=toggleAnnualReading({},'GEN:1',new Date(2026,11,31,23,59,59))
@@ -103,4 +103,26 @@ test('New Testament first and parallel recommendations honor completed chapters'
   assert.deepEqual(next.map(r=>[r.book.code,r.start,r.end]),[['MAT',1,2]])
   assert.equal(loadReadingOrder({getItem:()=>'"mcheyne"'}),'mcheyne')
   assert.equal(normalizeReadingOrder('invalid'),'canonical')
+})
+
+test('book completion counts and search distinguish whole-book completion across languages',()=>{
+  const records=Object.fromEntries(Array.from({length:4},(_,i)=>['RUT:'+(i+1),'2026-12-20']))
+  records['MAT:1']=null;records['MAT:99']=null
+  const counts=readingBookCounts(records)
+  assert.deepEqual(counts,{RUT:4,MAT:1})
+  assert.deepEqual(filterReadingBooks(books,counts,'finished').map(b=>b.code),['RUT'])
+  assert.equal(filterReadingBooks(books,counts,'unfinished').some(b=>b.code==='RUT'),false)
+  assert.deepEqual(filterReadingBooks(books,counts,'all','마태').map(b=>b.code),['MAT'])
+  assert.deepEqual(filterReadingBooks(books,counts,'all','mat').map(b=>b.code),['MAT'])
+  assert.deepEqual(filterReadingBooks(books,counts,'all','မဿဲ',b=>b.code==='MAT'?'မဿဲ':'').map(b=>b.code),['MAT'])
+  assert.deepEqual(filterReadingBooks(books,counts,'finished','마태'),[])
+})
+test('reader daily goal counts only dated chapters and recommends next unfinished according to order',()=>{
+  const records={'GEN:1':'2026-12-20T08:00:00','GEN:2':null,'GEN:3':'2026-12-19'}
+  let stats=currentReadingGoal(records,'2026-12-20',4,'canonical')
+  assert.equal(stats.count,1);assert.equal(stats.remaining,3)
+  assert.equal(stats.next.book.code,'GEN');assert.equal(stats.next.start,4)
+  stats=currentReadingGoal(records,'2026-12-20',1,'new-testament')
+  assert.equal(stats.remaining,0);assert.equal(stats.next.book.code,'MAT');assert.equal(stats.next.start,1)
+  assert.equal(currentReadingGoal(records,'2026-12-20',4,'mcheyne').next,null)
 })

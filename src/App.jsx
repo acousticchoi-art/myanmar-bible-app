@@ -1,4 +1,4 @@
-import { readingProgressKey, readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, toggleAnnualReading, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity, recordReadingRange, readingOrderKey, readingOrders, loadReadingOrder, normalizeReadingOrder } from './data/readingProgress.js'
+import { readingProgressKey, readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, toggleAnnualReading, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity, recordReadingRange, readingOrderKey, readingOrders, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal } from './data/readingProgress.js'
 import { mcheyneDay, loadMcheyneProgress, mcheynePortionTotal, toggleMcheynePortion, saveMcheyneRecords, mcheyneMonthStats, firstPendingMcheyneDate, nextMcheyneSlot, mcheyneReaderEnd, containsMcheyneVerse } from './data/mcheyne.js'
 import { verseCounts } from './data/verseCounts.generated.js'
 import { useReadingPosition } from './useReadingPosition.js'
@@ -415,9 +415,6 @@ function RecentPassages({lang,history,book,chapter,localBookName,onNavigate}){
 const newTestamentStart=books.findIndex(b=>b.code==='MAT')
 const testamentBooks={OT:books.slice(0,newTestamentStart),NT:books.slice(newTestamentStart)}
 const testamentOf=book=>testamentBooks.NT.some(b=>b.code===book.code)?'NT':'OT'
-function countCompletedChapters(group,completed){
-  return group.reduce((count,b)=>count+Array.from({length:b.chapters},(_,i)=>completed.has(chapterKey(b,i+1))?1:0).reduce((a,n)=>a+n,0),0)
-}
 function nextUnreadChapter(group,completed){
   for(const b of group)for(let chapter=1;chapter<=b.chapters;chapter++)if(!completed.has(chapterKey(b,chapter)))return {book:b,chapter}
   return null
@@ -428,11 +425,12 @@ function ReadingProgressBar({value,total,label}){
     <div style={{height:'100%',width:percent+'%',background:'#3179c8',borderRadius:6}}/>
   </div>
 }
-function ChapterCompletion({lang,book,chapter,records,year,onToggle,onTracker,persistError}){
+function ChapterCompletion({lang,book,chapter,records,year,today,goal,order,localBookName,onNavigate,onToggle,onTracker,persistError}){
   const ko=lang==='ko'
   const key=chapterKey(book,chapter)
   const isComplete=hasReadingRecord(records,key)
   const stamp=records[key]
+  const daily=useMemo(()=>currentReadingGoal(records,today,goal,order),[records,today,goal,order])
   return <div style={{padding:'12px 0 20px',display:'grid',gap:7}}>
     <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8}}>
       <button type="button" aria-pressed={isComplete} aria-label={isComplete?(ko?'이 장 통독 완료 취소':'ဤအခန်း ဖတ်ပြီးမှု ပယ်ဖျက်ရန်'):(ko?'이 장 통독 완료':'ဤအခန်း ဖတ်ပြီးဟု မှတ်ရန်')} onClick={()=>onToggle(book,chapter)} style={{display:'flex',alignItems:'center',justifyContent:'center',gap:7,minWidth:0,minHeight:46,border:'1px solid '+(isComplete?'#3179c8':'var(--line)'),borderRadius:11,background:isComplete?'var(--surface2)':'var(--surface)',color:isComplete?'var(--accent)':'var(--text)',font:'inherit',fontSize:13,fontWeight:700,padding:'8px 10px'}}>
@@ -440,6 +438,11 @@ function ChapterCompletion({lang,book,chapter,records,year,onToggle,onTracker,pe
       </button>
       <button type="button" onClick={onTracker} style={{minHeight:46,border:'1px solid var(--line)',borderRadius:11,background:'var(--surface)',color:'var(--text)',font:'inherit',fontSize:13,fontWeight:650,padding:'8px 12px',display:'flex',alignItems:'center',gap:5}}><CalendarDays size={16}/>{ko?'통독표':'ဖတ်ရှုမှုစာရင်း'}</button>
     </div>
+    {order!=='mcheyne'&&<div style={{display:'grid',gap:6,paddingTop:4}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,fontSize:12}}><span style={{color:'var(--muted)'}}>{ko?'오늘 통독':'ယနေ့ ဖတ်ရှုမှု'}</span><strong style={{color:'var(--accent)'}}>{daily.count} / {daily.goal}{ko?'장':' အခန်း'}{daily.remaining===0?(ko?' · 목표 달성':' · ပြည့်မီ') : ''}</strong></div>
+      <ReadingProgressBar label={ko?'오늘 통독 진행률':'ယနေ့ ဖတ်ရှုမှု ရာခိုင်နှုန်း'} value={Math.min(daily.count,daily.goal)} total={daily.goal}/>
+      {isComplete&&daily.next&&<button type="button" className="menu-return-button" onClick={()=>onNavigate(daily.next.book,daily.next.start,1)} style={{width:'100%',minHeight:43,justifyContent:'space-between',gap:8,textAlign:'start'}}><span style={{display:'flex',alignItems:'center',gap:6,minWidth:0}}><BookOpen size={16} style={{flexShrink:0}}/><span>{daily.remaining===0?(ko?'더 읽기':'ဆက်ဖတ်ရန်'):(ko?'다음 미완료 장':'မဖတ်ရသေးသော အခန်း')} · {localBookName(daily.next.book)} {ko?daily.next.start+'장':'အခန်းကြီး '+daily.next.start}</span></span><ChevronRight size={16} style={{flexShrink:0}}/></button>}
+    </div>}
     {persistError&&<p role="alert" style={{fontSize:12,color:'var(--muted)',margin:0}}>{ko?'기기 저장 공간을 확인해 주세요. 완료 기록 저장에 실패했습니다.':'မှတ်တမ်း သိမ်း၍မရပါ။ စက်၏ နေရာလွတ်ကို စစ်ဆေးပါ။'}</p>}
   </div>
 }
@@ -663,6 +666,13 @@ function ReadingTracker({lang,annual,currentYear,today,goal,order,onOrderChange,
   const isCurrent=year===currentYear
   const [testament,setTestament]=useState(testamentOf(viewBook))
   const [expanded,setExpanded]=useState(viewBook.code)
+  const [bookQuery,setBookQuery]=useState('')
+  const [bookFilter,setBookFilter]=useState('all')
+  const bookCounts=useMemo(()=>readingBookCounts(records),[records])
+  const finishedBooks=books.filter(b=>bookCounts[b.code]===b.chapters).length
+  const searchingBooks=bookQuery.trim().length>0
+  const visibleBooks=filterReadingBooks(searchingBooks?books:testamentBooks[testament],bookCounts,bookFilter,bookQuery,b=>burmeseBookNames[b.code]||b.en)
+  const filters=[{id:'all',label:ko?'전체':'အားလုံး'},{id:'unfinished',label:ko?'미완독':'မပြီးသေး'},{id:'finished',label:ko?'완독':'အပြီးဖတ်'}]
   const groups=[{id:'OT',label:ko?'구약':'ဓမ္မဟောင်း'},{id:'NT',label:ko?'신약':'ဓမ္မသစ်'}]
   const percent=(completed.size*100/bibleChapterTotal).toFixed(1)
   return <div style={{display:'grid',gap:15,paddingBottom:12}}>
@@ -679,6 +689,7 @@ function ReadingTracker({lang,annual,currentYear,today,goal,order,onOrderChange,
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,fontSize:13}}>
         <span>{ko?'읽은 장':'ဖတ်ပြီးသော အခန်း'}</span><strong>{completed.size.toLocaleString()} / {bibleChapterTotal.toLocaleString()}</strong>
       </div>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,fontSize:13}}><span>{ko?'완독한 성경':'အပြီးဖတ်သော ကျမ်းစာအုပ်'}</span><strong>{finishedBooks} / {books.length}{ko?'권':' အုပ်'}</strong></div>
       {completed.size===bibleChapterTotal?<p role="status" style={{margin:0,fontWeight:700,color:'var(--accent)'}}>{ko?'성경 66권 통독을 완료했습니다!':'သမ္မာကျမ်းစာ ၆၆ အုပ် အစအဆုံး ဖတ်ပြီးပါပြီ။'}</p>:!isCurrent&&<small style={{color:'var(--muted)'}}>{ko?'지난 연도 기록 (보기 전용)':'ယခင်နှစ် မှတ်တမ်း (ကြည့်ရန်သာ)'}</small>}
       {isCurrent&&<label style={{display:'grid',gridTemplateColumns:'minmax(65px,1fr) minmax(0,2fr)',alignItems:'center',gap:7,fontSize:13,fontWeight:700}}><span>{ko?'통독 방식':'ကျမ်းစာဖတ်စဉ်'}</span><select aria-label={ko?'통독 방식':'ကျမ်းစာဖတ်စဉ်'} value={order} onChange={e=>onOrderChange(e.target.value)} style={{minHeight:42,minWidth:0,width:'100%',border:'1px solid var(--line)',borderRadius:9,background:'var(--surface2)',color:'var(--text)',font:'inherit',fontSize:15,padding:'7px 8px'}}>{readingOrders.map(o=><option key={o.id} value={o.id}>{ko?o.ko:o.my}</option>)}</select></label>}
       {isCurrent&&<button type="button" className="menu-return-button" aria-expanded={entryOpen} onClick={()=>setEntryOpen(open=>!open)} style={{minHeight:43,width:'100%',justifyContent:'space-between',gap:8,textAlign:'start'}}><span style={{display:'flex',alignItems:'center',gap:7}}><CalendarDays size={17}/>{ko?'여러 장 기록·날짜 수정':'အခန်းများ မှတ်ရန် / ရက်စွဲပြင်ရန်'}</span>{entryOpen?<ChevronDown size={17}/>:<ChevronRight size={17}/>}</button>}
@@ -691,18 +702,29 @@ function ReadingTracker({lang,annual,currentYear,today,goal,order,onOrderChange,
       <button type="button" className={trackerView==='calendar'?'active':''} aria-pressed={trackerView==='calendar'} onClick={()=>setTrackerView('calendar')}>{ko?'통독 달력':'ဖတ်ရှုမှု ပြက္ခဒိန်'}</button>
     </div>
     {trackerView==='calendar'?<ReadingCalendar key={year} lang={lang} year={year} currentYear={currentYear} today={today} records={records} localBookName={localBookName} onNavigate={onNavigate}/>:<>
-    <div role="group" aria-label={ko?'구약·신약 통독 기록':'ဓမ္မဟောင်းနှင့် ဓမ္မသစ် ဖတ်ရှုမှုမှတ်တမ်း'} className="option-language-picker" style={{padding:0}}>
+    <div style={{display:'grid',gap:7}}>
+      <div style={{display:'flex',alignItems:'center',gap:6,minHeight:44,border:'1px solid var(--line)',background:'var(--surface)',borderRadius:10,padding:'0 10px'}}>
+        <Search size={17} style={{flexShrink:0,color:'var(--muted)'}}/>
+        <input type="search" aria-label={ko?'통독 성경 검색':'ဖတ်ရှုမှု ကျမ်းစာအုပ် ရှာရန်'} placeholder={ko?'성경 이름 검색':'ကျမ်းစာအုပ် ရှာရန်'} value={bookQuery} onChange={e=>{setBookQuery(e.target.value);setExpanded(null)}} style={{flex:1,minWidth:0,minHeight:42,border:0,background:'transparent',color:'var(--text)',font:'inherit',fontSize:16}}/>
+        {bookQuery&&<button type="button" aria-label={ko?'성경 검색 지우기':'ကျမ်းစာအုပ် ရှာဖွေမှု ရှင်းရန်'} onClick={()=>{setBookQuery('');setExpanded(null)}} style={{minHeight:35,minWidth:35,border:0,background:'transparent',color:'var(--muted)',display:'grid',placeItems:'center'}}><X size={16}/></button>}
+      </div>
+      <div className="option-language-picker" role="group" aria-label={ko?'성경 완독 필터':'ကျမ်းစာအုပ် ဖတ်ပြီးမှု စစ်ထုတ်ရန်'} style={{padding:0,display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))'}}>
+        {filters.map(({id,label})=><button key={id} type="button" className={bookFilter===id?'active':''} aria-pressed={bookFilter===id} onClick={()=>{setBookFilter(id);setExpanded(null)}}>{label}</button>)}
+      </div>
+    </div>
+    {!searchingBooks&&<div role="group" aria-label={ko?'구약·신약 통독 기록':'ဓမ္မဟောင်းနှင့် ဓမ္မသစ် ဖတ်ရှုမှုမှတ်တမ်း'} className="option-language-picker" style={{padding:0}}>
       {groups.map(({id,label})=>{
-        const group=testamentBooks[id],total=group.reduce((n,b)=>n+b.chapters,0),count=countCompletedChapters(group,completed)
+        const group=testamentBooks[id],total=group.reduce((n,b)=>n+b.chapters,0),count=group.reduce((sum,b)=>sum+(bookCounts[b.code]||0),0)
         return <button type="button" key={id} className={testament===id?'active':''} aria-pressed={testament===id} onClick={()=>{if(id!==testament){setTestament(id);setExpanded(null)}}} style={{display:'grid',gap:7,padding:'10px 12px',textAlign:'start'}}>
           <span style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:5,flexWrap:'wrap'}}><strong>{label}</strong><small style={{fontWeight:650}}>{count} / {total}</small></span>
           <ReadingProgressBar label={label} value={count} total={total}/>
         </button>
       })}
-    </div>
+    </div>}
     <section style={{border:'1px solid var(--line)',borderRadius:13,background:'var(--surface)',overflow:'hidden'}}>
-      {testamentBooks[testament].map((b,i)=>{
-        const read=countCompletedChapters([b],completed),open=expanded===b.code,allRead=read===b.chapters
+      {!visibleBooks.length&&<p className="empty-state" role="status" style={{margin:0,padding:15}}>{ko?'조건에 맞는 성경이 없습니다.':'သတ်မှတ်ချက်နှင့် ကိုက်ညီသော ကျမ်းစာအုပ် မရှိပါ။'}</p>}
+      {visibleBooks.map((b,i)=>{
+        const read=bookCounts[b.code]||0,open=expanded===b.code,allRead=read===b.chapters
         const nextChapter=nextUnreadChapter([b],completed)
         return <div key={b.code} style={{borderTop:i?'1px solid var(--line)':'none'}}>
           <button type="button" aria-expanded={open} aria-controls={'read-chapters-'+b.code} onClick={()=>setExpanded(open?null:b.code)} style={{width:'100%',minHeight:58,border:0,background:'transparent',color:'var(--text)',font:'inherit',display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(55px,28%) auto',alignItems:'center',gap:12,textAlign:'start',padding:'11px 13px'}}>
@@ -1522,7 +1544,7 @@ export default function App() {
       <div className="version-selectors"><label className="version-picker"><span>{lang==='ko'?'첫 번째 번역본':'ပထမဘာသာပြန်'}</span><select value={primaryVersion} onChange={e=>setVersion('primary',e.target.value)}>{translationOptions(lang)}</select></label>{compare&&<label className="version-picker"><span>{lang==='ko'?'두 번째 번역본':'ဒုတိယဘာသာပြန်'}</span><select value={secondaryVersion} onChange={e=>setVersion('secondary',e.target.value)}>{translationOptions(lang)}</select></label>}</div><div className="selector-row"><button className="select-pill book-select" onClick={()=>setShowBooks(true)}>{bookTitle}<ChevronDown size={16}/></button><button className="select-pill" onClick={()=>setChapter(c=>Math.max(1,c-1))}><ChevronLeft size={15}/></button><span className="chapter-label">{lang==='ko'?<>{chapter} <small>{t.chapter}</small></>:<>အခန်းကြီး {chapter}</>}</span><button className="select-pill" onClick={()=>setChapter(c=>Math.min(book.chapters,c+1))}><ChevronRight size={15}/></button></div>
       <div className="scripture-card" ref={readerCard} onTouchStart={startReaderTouch} onTouchMove={trackReaderTouch} onTouchEnd={finishReaderTouch} onTouchCancel={()=>{readerTouch.current=null;resetReaderDrag(true)}} onClickCapture={suppressReaderSwipeClick} style={{touchAction:'pan-y','--bible-font-size':`${fontSize}pt`,'--bible-secondary-font-size':`${Math.max(9,fontSize-1)}pt`}}><div className="scripture-meta"><span>{bookTitle} · {chapter}</span><span className="version-tag">{versionNames[primaryVersion]}</span></div>{secondaryLoading&&<div className="sample-notice" role="status">{versionNames[secondaryVersion]} · {lang==='ko'?'불러오는 중…':'ဖွင့်နေသည်…'}</div>}{secondaryUnavailable&&<div className="sample-notice" role="alert">{versionNames[secondaryVersion]} · {lang==='ko'?'본문을 열지 못했습니다.':'ကျမ်းစာကို ဖွင့်၍မရပါ။'} <button type="button" className="menu-return-button" onClick={()=>setSecondaryRetry(n=>n+1)}>{lang==='ko'?'다시 시도':'ထပ်ကြိုးစားရန်'}</button></div>}{(bibleLoading?[]:verses).map((v,i)=>{const verseNo=verseNumbers[i]??i+1;const rowNotes=chapterNotes.get(String(verseNo))||[];return <Fragment key={i}><div id={`verse-${String(verseNo).split('-')[0]}`} className={`verse ${isVerseSelected(verseNo)?'verse-selected':''} ${copySelection.includes(String(verseNo))?'verse-copy-selected':''} ${compare?'verse-comparison':''}`} onClick={()=>{if(copyMode){setCopySelection(s=>s.includes(String(verseNo))?s.filter(x=>x!==String(verseNo)):[...s,String(verseNo)]);return}const next=copySelection.includes(String(verseNo))?copySelection.filter(x=>x!==String(verseNo)):[...copySelection,String(verseNo)];setCopySelection(next);setHasSelectedVerse(next.length>0);setSelectedVerse(next.length?next[next.length-1]:verseNo)}}><span className="verse-num">{verseNo}</span><div className="verse-texts"><p data-version={primaryVersion} className={compare?'verse-primary':''} style={{fontSize:`${fontSize}pt`}}><span className={markedKeys.has(passageKey(verseNo))?'verse-ink-highlight':''}>{v}</span></p>{compare&&secondaryChapterVerses.length>0&&<p data-version={secondaryVersion} className="verse-secondary" style={{fontSize:`${Math.max(9,fontSize-1)}pt`}}><span className={markedKeys.has(passageKey(verseNo))?'verse-ink-highlight':''}>{secondaryTexts[i]}</span></p>}{rowNotes.length>0&&<button type="button" className="verse-note-indicator" title={lang==='ko'?'메모 목록':'မှတ်စုများ'} onClick={e=>{e.stopPropagation();openNotesFor([verseNo])}}><NotebookPen size={13}/><span>{lang==='ko'?'메모':'မှတ်စု'} {rowNotes.length}{rowNotes.length===1&&rowNotes[0].verses.length>1?` · ${formatVerseRanges(rowNotes[0].verses)}`:''}</span></button>}</div><button className={bookmarkKeys.has(passageKey(verseNo))?'verse-bookmark active':'verse-bookmark'} onClick={e=>{e.stopPropagation();toggleBookmark(verseNo)}} aria-label="북마크"><Bookmark size={16} fill={bookmarkKeys.has(passageKey(verseNo))?'currentColor':'none'}/></button></div>{i===mcheyneInlineIndex&&mcheyneReaderCompletion}</Fragment>})}{bibleLoading&&<div className="sample-notice">{lang==='ko'?'미얀마어 성경을 불러오는 중입니다…':'ကျမ်းစာကို ဖွင့်နေသည်…'}</div>}{bibleError&&<div className="sample-notice">{bibleError}</div>}{(primaryVersion==='msb'||(compare&&secondaryVersion==='msb'))&&<small style={{display:'block',marginTop:18,fontSize:11,lineHeight:1.5}}>Scripture taken from the MYANMAR STANDARD BIBLE, Copyright © 2012 by Global Bible Initiative, LLC. Used by permission. All rights reserved worldwide.</small>}</div>
       {mcheyneInlineIndex<0&&mcheyneReaderCompletion}
-      {!bibleLoading&&!bibleError&&chapterVerses.length>0&&<ChapterCompletion lang={lang} book={book} chapter={chapter} records={currentReadingRecords} year={currentReadingYear} onToggle={toggleReadingChapter} onTracker={()=>{setHistoryView('tracker');setTab('history')}} persistError={readingProgressError}/>}
+      {!bibleLoading&&!bibleError&&chapterVerses.length>0&&<ChapterCompletion lang={lang} book={book} chapter={chapter} records={currentReadingRecords} year={currentReadingYear} today={todayReadingDate} goal={dailyReadingGoal} order={readingOrder} localBookName={localBookName} onNavigate={navigateToPassage} onToggle={toggleReadingChapter} onTracker={()=>{setHistoryView('tracker');setTab('history')}} persistError={readingProgressError}/>}
       <div ref={verseTail} aria-hidden="true" style={{height:0,overflowAnchor:'none',pointerEvents:'none'}}/>
       {copyMode&&<div className="copy-selection-bar"><span>{lang==='ko'?`${copySelection.length}절 선택됨`:`${copySelection.length} ပိုဒ် ရွေးထားသည်`}</span><button onClick={()=>setCopySelection(verseNumbers.map(n=>String(n)))}>{lang==='ko'?'전체 선택':'အားလုံးရွေး'}</button><button onClick={()=>setCopySelection([])}>{lang==='ko'?'선택 해제':'ရွေးချယ်မှုရှင်း'}</button><button className="copy-selection-primary" disabled={!copySelection.length} onClick={()=>{setCopyVersions(compare&&primaryVersion!==secondaryVersion?[primaryVersion,secondaryVersion]:[primaryVersion]);setShowCopyModal(true)}}>{lang==='ko'?'복사':'ကူးယူရန်'}</button><button className="copy-selection-close" onClick={()=>{setCopyMode(false);setCopySelection([])}} aria-label="close">×</button></div>}{hasSelectedVerse&&!copyMode&&<div className="selected-verse-action" style={{flexDirection:'column',alignItems:'stretch',gap:7,padding:'9px 12px',bottom:'calc(62px + env(safe-area-inset-bottom) + 10px)'}}>
         <div className="selected-verse-label" style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><strong style={{minWidth:0,flex:1,overflow:'hidden',textOverflow:'ellipsis'}}>{bookTitle} {chapter}:{formatVerseRanges(copySelection.length?copySelection:[selectedVerse])}</strong><button type="button" aria-label={lang==='ko'?'모든 절 선택 해제':'ရွေးချယ်ထားသော ကျမ်းပိုဒ်အားလုံး ဖြုတ်ရန်'} onClick={()=>{setCopySelection([]);setHasSelectedVerse(false);setCopyMode(false)}} style={{flexShrink:0,width:32,height:32,border:0,borderRadius:8,background:'transparent',color:'var(--text)',display:'grid',placeItems:'center',padding:0,cursor:'pointer'}}><X size={20}/></button></div>

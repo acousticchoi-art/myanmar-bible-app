@@ -206,3 +206,26 @@ export function recordReadingRange(annual,{bookCode,start,end,date,today,updateE
   }
   return {annual:added+updated?{...annual,[year]:records}:annual,added,updated,skipped}
 }
+
+export function readingBookCounts(records){
+  const counts={}
+  for(const key of Object.keys(records||{})){
+    if(!validReadingKeys.has(key))continue
+    const code=key.split(':')[0]
+    counts[code]=(counts[code]||0)+1
+  }
+  return counts
+}
+const normalizedBookQuery=value=>String(value||'').normalize('NFC').toLowerCase().replace(/[\s\u200b-\u200d\ufeff._-]/gu,'')
+export function filterReadingBooks(group,counts,status='all',query='',otherName=()=> ''){
+  const needle=normalizedBookQuery(query)
+  return group.filter(book=>{
+    const read=counts[book.code]||0,finished=read===book.chapters
+    if((status==='finished'&&!finished)||(status==='unfinished'&&finished))return false
+    return !needle||[book.code,book.ko,book.en,otherName(book)].some(name=>normalizedBookQuery(name).includes(needle))
+  })
+}
+export function currentReadingGoal(records,today,goal,order='canonical'){
+  const count=Object.values(records||{}).filter(stamp=>stamp?.slice(0,10)===today).length
+  return {count,goal,remaining:Math.max(0,goal-count),next:order==='mcheyne'?null:planUnreadChapters(records||{},1,order,today)[0]||null}
+}
