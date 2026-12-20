@@ -1,4 +1,4 @@
-import { readingProgressKey, readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, toggleAnnualReading, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters } from './data/readingProgress.js'
+import { readingProgressKey, readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, toggleAnnualReading, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity } from './data/readingProgress.js'
 import { verseCounts } from './data/verseCounts.generated.js'
 import { useReadingPosition } from './useReadingPosition.js'
 import { bookLoaders, useReaderBook, useWarmBook } from './useReaderBook.js'
@@ -442,10 +442,15 @@ function ChapterCompletion({lang,book,chapter,records,year,onToggle,onTracker,pe
     {persistError&&<p role="alert" style={{fontSize:12,color:'var(--muted)',margin:0}}>{ko?'기기 저장 공간을 확인해 주세요. 완료 기록 저장에 실패했습니다.':'မှတ်တမ်း သိမ်း၍မရပါ။ စက်၏ နေရာလွတ်ကို စစ်ဆေးပါ။'}</p>}
   </div>
 }
-function ReadingGoalCard({lang,records,today,goal,onGoalChange,completed}){
+function ReadingGoalCard({lang,annual,records,today,goal,onGoalChange,completed,localBookName,onNavigate}){
   const ko=lang==='ko'
   const date=new Date(today+'T12:00:00')
-  const count=Object.values(records).filter(stamp=>stamp?.slice(0,10)===today).length
+  const activity=readingActivity(annual,today)
+  const count=activity.todayCount
+  const remaining=Math.max(0,goal-count)
+  const plan=planUnreadChapters(records,remaining)
+  const plannedCount=plan.reduce((sum,range)=>sum+range.end-range.start+1,0)
+  const next=remaining===0?planUnreadChapters(records,1)[0]:null
   const required=remainingDailyChapters(completed,date)
   return <section style={{display:'grid',gap:10,border:'1px solid var(--line)',borderRadius:14,background:'var(--surface)',padding:14}}>
     <label style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,fontSize:13,fontWeight:700}}>
@@ -455,6 +460,18 @@ function ReadingGoalCard({lang,records,today,goal,onGoalChange,completed}){
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:10,fontSize:13}}><span>{ko?'오늘 읽은 장':'ယနေ့ ဖတ်ပြီးသော အခန်း'}</span><strong style={{fontSize:16,color:'var(--accent)'}}>{count} / {goal}{ko?'장':' အခန်း'}</strong></div>
     <ReadingProgressBar label={ko?'오늘 통독 목표':'ယနေ့ ဖတ်ရှုမှု ရည်မှန်းချက်'} value={Math.min(count,goal)} total={goal}/>
     {count>=goal&&<small role="status" style={{color:'var(--accent)',fontWeight:700}}>{ko?'오늘 목표를 달성했습니다!':'ယနေ့ ရည်မှန်းချက် ပြည့်မီပါပြီ။'}</small>}
+    {plannedCount>0&&<div style={{display:'grid',gap:6,borderTop:'1px solid var(--line)',paddingTop:10}}>
+      <div style={{display:'flex',alignItems:'baseline',justifyContent:'space-between',gap:8,fontSize:13}}>
+        <strong>{ko?'오늘 남은 읽기':'ယနေ့ ဆက်ဖတ်ရန်'}</strong>
+        <small style={{color:'var(--muted)',fontSize:12}}>{plannedCount}{ko?'장':' အခန်း'}</small>
+      </div>
+      {plan.map(({book,start,end})=><button type="button" key={chapterKey(book,start)} className="menu-return-button" onClick={()=>onNavigate(book,start,1)} style={{width:'100%',minHeight:43,justifyContent:'space-between',gap:6,textAlign:'start'}}><span style={{display:'flex',alignItems:'center',gap:6,minWidth:0}}><BookOpen size={16} style={{flexShrink:0}}/><span>{localBookName(book)} {ko?start+(end!==start?'~'+end:'')+'장':'အခန်းကြီး '+start+(end!==start?'–'+end:'')}</span></span><ChevronRight size={17} style={{flexShrink:0}}/></button>)}
+    </div>}
+    {next&&<button type="button" className="menu-return-button" onClick={()=>onNavigate(next.book,next.start,1)} style={{width:'100%',minHeight:43,justifyContent:'space-between',gap:6,textAlign:'start'}}><span>{ko?'더 읽기':'ဆက်ဖတ်ရန်'} · {localBookName(next.book)} {ko?next.start+'장':'အခန်းကြီး '+next.start}</span><ChevronRight size={17} style={{flexShrink:0}}/></button>}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:7,borderTop:'1px solid var(--line)',paddingTop:11}}>
+      <div style={{display:'grid',gap:4,overflowWrap:'anywhere',fontSize:12}} title={ko?'오늘 또는 어제까지 하루 이상 통독을 이어 온 날짜 수':'ယနေ့ သို့မဟုတ် မနေ့ကအထိ ဆက်တိုက် ဖတ်ခဲ့သော ရက်အရေအတွက်'}><span style={{color:'var(--muted)'}}>{ko?'연속 통독일':'ဆက်တိုက် ဖတ်ရှုမှု'}</span><strong style={{fontSize:17,color:'var(--accent)'}}>{activity.streak}{ko?'일':' ရက်'}</strong></div>
+      <div style={{display:'grid',gap:4,overflowWrap:'anywhere',fontSize:12}} title={ko?'월요일부터 일요일까지':'တနင်္လာနေ့မှ တနင်္ဂနွေနေ့အထိ'}><span style={{color:'var(--muted)'}}>{ko?'이번 주 통독':'ဤအပတ် ဖတ်ရှုမှု'}</span><strong style={{fontSize:15,color:'var(--text)'}}>{activity.weekDays}{ko?'일':' ရက်'} · {activity.weekChapters}{ko?'장':' အခန်း'}</strong></div>
+    </div>
     <small style={{color:'var(--muted)',lineHeight:1.6}}>{required? (ko?'올해 완독하려면 남은 기간 하루 평균 '+required+'장 필요':'ယခုနှစ်အတွင်း အစအဆုံးဖတ်ရန် တစ်နေ့လျှင် ပျမ်းမျှ '+required+' အခန်း ဖတ်ရန်လိုပါသည်။'):(ko?'올해 통독을 완료했습니다.':'ယခုနှစ် ဖတ်ရှုမှု ပြီးစီးပါပြီ။')}</small>
   </section>
 }
@@ -514,7 +531,6 @@ function ReadingTracker({lang,annual,currentYear,today,goal,onGoalChange,viewBoo
   const [testament,setTestament]=useState(testamentOf(viewBook))
   const [expanded,setExpanded]=useState(viewBook.code)
   const groups=[{id:'OT',label:ko?'구약':'ဓမ္မဟောင်း'},{id:'NT',label:ko?'신약':'ဓမ္မသစ်'}]
-  const next=nextUnreadChapter(books,completed)
   const percent=(completed.size*100/bibleChapterTotal).toFixed(1)
   return <div style={{display:'grid',gap:15,paddingBottom:12}}>
     <section style={{display:'grid',gap:11,border:'1px solid var(--line)',borderRadius:14,background:'var(--surface)',padding:16}}>
@@ -530,10 +546,10 @@ function ReadingTracker({lang,annual,currentYear,today,goal,onGoalChange,viewBoo
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,fontSize:13}}>
         <span>{ko?'읽은 장':'ဖတ်ပြီးသော အခန်း'}</span><strong>{completed.size.toLocaleString()} / {bibleChapterTotal.toLocaleString()}</strong>
       </div>
-      {next&&isCurrent?<button type="button" className="menu-return-button" onClick={()=>onNavigate(next.book,next.chapter,1)} style={{minHeight:44,width:'100%',justifyContent:'space-between',gap:8,textAlign:'start'}}><span>{ko?'첫 미완료 장':'ပထမဆုံး မဖတ်ရသေးသော အခန်း'} · {localBookName(next.book)} {next.chapter}{ko?'장':''}</span><ChevronRight size={17} style={{flexShrink:0}}/></button>:!next?<p role="status" style={{margin:0,fontWeight:700,color:'var(--accent)'}}>{ko?'성경 66권 통독을 완료했습니다!':'သမ္မာကျမ်းစာ ၆၆ အုပ် အစအဆုံး ဖတ်ပြီးပါပြီ။'}</p>:<small style={{color:'var(--muted)'}}>{ko?'지난 연도 기록 (보기 전용)':'ယခင်နှစ် မှတ်တမ်း (ကြည့်ရန်သာ)'}</small>}
+      {completed.size===bibleChapterTotal?<p role="status" style={{margin:0,fontWeight:700,color:'var(--accent)'}}>{ko?'성경 66권 통독을 완료했습니다!':'သမ္မာကျမ်းစာ ၆၆ အုပ် အစအဆုံး ဖတ်ပြီးပါပြီ။'}</p>:!isCurrent&&<small style={{color:'var(--muted)'}}>{ko?'지난 연도 기록 (보기 전용)':'ယခင်နှစ် မှတ်တမ်း (ကြည့်ရန်သာ)'}</small>}
       {persistError&&<p role="alert" style={{margin:0,fontSize:12}}>{ko?'완료 기록을 기기에 저장하지 못했습니다.':'ဖတ်ပြီးသော မှတ်တမ်းများ သိမ်း၍မရပါ။'}</p>}
     </section>
-    {isCurrent&&<ReadingGoalCard lang={lang} records={records} today={today} goal={goal} onGoalChange={onGoalChange} completed={completed.size}/>}
+    {isCurrent&&<ReadingGoalCard lang={lang} annual={annual} records={records} today={today} goal={goal} onGoalChange={onGoalChange} completed={completed.size} localBookName={localBookName} onNavigate={onNavigate}/>}
     <div className="option-language-picker" role="group" aria-label={ko?'통독 기록 보기':'ဖတ်ရှုမှုမှတ်တမ်း ကြည့်ရန်'} style={{padding:0}}>
       <button type="button" className={trackerView==='books'?'active':''} aria-pressed={trackerView==='books'} onClick={()=>setTrackerView('books')}>{ko?'성경별 기록':'ကျမ်းစာအုပ်အလိုက်'}</button>
       <button type="button" className={trackerView==='calendar'?'active':''} aria-pressed={trackerView==='calendar'} onClick={()=>setTrackerView('calendar')}>{ko?'통독 달력':'ဖတ်ရှုမှု ပြက္ခဒိန်'}</button>

@@ -103,3 +103,52 @@ export function remainingDailyChapters(completed,date){
   const days=Math.max(1,Math.round((Date.UTC(year+1,0,1)-Date.UTC(year,date.getMonth(),date.getDate()))/86400000))
   return Math.max(0,Math.ceil((bibleChapterTotal-completed)/days))
 }
+
+/** Canonical order, skipping every completed chapter, with adjacent ranges grouped. */
+export function planUnreadChapters(records,limit){
+  let remaining=Math.min(30,Math.max(0,Math.trunc(Number(limit)||0)))
+  const ranges=[]
+  for(const book of books){
+    for(let chapter=1;chapter<=book.chapters&&remaining>0;chapter++){
+      if(hasReadingRecord(records,chapterKey(book,chapter)))continue
+      const last=ranges.at(-1)
+      if(last?.book.code===book.code&&last.end+1===chapter)last.end=chapter
+      else ranges.push({book,start:chapter,end:chapter})
+      remaining--
+    }
+    if(!remaining)break
+  }
+  return ranges
+}
+function offsetReadingDate(day,offset){
+  const date=new Date(day+'T12:00:00')
+  date.setDate(date.getDate()+offset)
+  return readingDateKey(date)
+}
+/** One completion date per chapter/year. Undated and future entries cannot count. */
+export function readingActivity(annual,today){
+  const counts=new Map()
+  for(const records of Object.values(annual||{})){
+    for(const stamp of Object.values(records||{})){
+      const day=stamp?.slice(0,10)
+      if(!day||day>today)continue
+      counts.set(day,(counts.get(day)||0)+1)
+    }
+  }
+  const todayCount=counts.get(today)||0
+  let cursor=todayCount?today:offsetReadingDate(today,-1)
+  let streak=0
+  while(counts.has(cursor)){
+    streak++
+    cursor=offsetReadingDate(cursor,-1)
+  }
+  const weekday=new Date(today+'T12:00:00').getDay()
+  const weekStart=offsetReadingDate(today,-((weekday+6)%7))
+  const week=Array.from({length:7},(_,i)=>{
+    const day=offsetReadingDate(weekStart,i)
+    return {day,count:counts.get(day)||0}
+  })
+  const weekDays=week.filter(d=>d.count>0).length
+  const weekChapters=week.reduce((sum,d)=>sum+d.count,0)
+  return {todayCount,streak,weekDays,weekChapters,week}
+}
