@@ -915,7 +915,10 @@ export default function App() {
   return <main onClickCapture={closeVersionsOutside} className={dark?'app dark':'app'} lang={lang==='ko'?'ko':'my'}>{showBrandSplash&&<div className="kyanza-splash" aria-label="Kyansar Bible"><img src="/kyanza-icon.svg" alt=""/><div className="kyanza-splash-name">Kyansar</div><div className="kyanza-splash-myanmar">ကျမ်းစာ</div><div className="kyanza-splash-tagline">THE WORD OF GOD</div></div>}
     <header ref={headerRef} className="topbar reader-topbar">
       {tab==='worship'?<>
-        <h1 className="worship-title"><Music2 size={22}/>{lang==='ko'?'찬송가·교독문':'ဝတ်ပြုကိုးကွယ်ခြင်း'}</h1>
+        <div className="topbar-title worship-heading">
+          <span className="topbar-eyebrow">{lang==='ko'?'예배':'ဝတ်ပြုကိုးကွယ်ခြင်း'}</span>
+          <h1 className="worship-title">{lang==='ko'?'찬송가·교독문':'ဓမ္မသီချင်းနှင့် အပြန်အလှန်ဖတ်ရန်'}</h1>
+        </div>
         <button className="worship-return" onClick={()=>setTab('read')}><BookOpen size={17}/>{lang==='ko'?'성경으로':'ကျမ်းစာသို့'}</button>
       </>:<>
         <div className="topbar-title"><span className="topbar-eyebrow">{lang==='ko'?'성경 읽기':'ကျမ်းစာဖတ်ရှုခြင်း'}</span><button className="scripture-title-button" onClick={()=>{if(showNavigator){setShowNavigator(false)}else{if(tab!=='read')setTab('read');setNavBook(book);setNavChapter(chapter);setShowNavigator(true)}}} aria-label={lang==='ko'?'목차 및 구절 이동':'ကျမ်းစာအုပ်နှင့် အခန်းရွေးရန်'}>{bookTitle} <span>{lang==='ko'?chapter+' 장':'အခန်းကြီး '+chapter}</span></button></div>
