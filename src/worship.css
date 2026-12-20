@@ -30,6 +30,14 @@
 .worship .w-hint { margin:12px 0 14px; font-size:12px; line-height:1.7 }
 .w-results button { width:100%; display:grid; grid-template-columns:auto minmax(0,1fr) auto; text-align:left; align-items:center; gap:10px; border:0; border-bottom:1px solid var(--line); padding:13px 3px; background:transparent; color:var(--text) }
 .w-results button:hover,.w-results button:focus-visible { background:var(--surface2) }
+.w-result { border-bottom:1px solid var(--line); padding-bottom:7px }
+.w-results .w-result>button { border:0 }
+.w-results .w-result-link {
+  display:inline-flex; align-items:center; gap:5px; width:auto; min-height:36px;
+  margin:0 0 0 57px; padding:4px 10px; border:1px solid var(--line);
+  border-radius:20px; color:var(--ink); font-size:12px; font-weight:600;
+}
+.w-results .w-result-link:hover,.w-results .w-result-link:focus-visible { background:var(--surface2) }
 .w-results b { padding:6px; min-width:44px; border-radius:10px; text-align:center; background:var(--surface2); color:var(--ink); font-size:14px }
 .w-caption { min-width:0; display:grid; font-size:15px; line-height:1.8; overflow-wrap:anywhere; font-weight:600 }
 .w-caption small { color:var(--muted); font-size:13px; font-weight:400; line-height:1.5 }
