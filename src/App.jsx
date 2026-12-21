@@ -1,3 +1,4 @@
+import { filterNotes } from './data/filterNotes.js'
 import { readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity, recordReadingRange, readingOrderKey, readingOrders, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats, readingBookSummary, editReadingRecord, formatReadingSummary } from './data/readingProgress.js'
 import { mcheyneDay, loadMcheyneProgress, mcheynePortionTotal, mcheyneMonthStats, firstPendingMcheyneDate, nextMcheyneSlot, mcheyneReaderEnd, containsMcheyneVerse } from './data/mcheyne.js'
 import { withReadingStorageLock, readReadingSnapshot, isReadingStorageKey, setStoredChapterCompletion, setStoredMcheyneCompletion, updateStoredAnnualReading } from './data/readingStorage.js'
@@ -2024,7 +2025,10 @@ export default function App() {
     }catch{}
     return list.sort((a,b)=>(Number(b.updatedAt||b.createdAt)||0)-(Number(a.updatedAt||a.createdAt)||0))
   }
-  const allNotes=tab==='notes'?collectNotes():[]
+  const [noteQuery,setNoteQuery]=useState('')
+  const [noteScope,setNoteScope]=useState('all')
+  const allNotes=useMemo(()=>tab==='notes'?collectNotes():[],[tab,verseNotes])
+  const visibleNotes=filterNotes(allNotes,noteQuery,noteScope,b=>[burmeseBookNames[b.code],...(passageAliases[b.code]||[])])
   const tabIds=['read','notes','saved','history']
   const finishSetup=(language,primary,secondary)=>{
     localStorage.setItem('bible-language',language)
@@ -2162,8 +2166,18 @@ export default function App() {
     </section> : tab==='notes' ? <section className="reader">
       <div className="menu-page-heading"><div><span className="menu-eyebrow">{lang==='ko'?'내 말씀':'ကျွန်ုပ်၏ကျမ်းစာ'}</span><h1>{lang==='ko'?'메모 모음':'မှတ်စုများ'}</h1></div><button className="menu-return-button" onClick={()=>setTab('read')}><BookOpen size={17}/><span>{lang==='ko'?'성경으로 돌아가기':'ကျမ်းစာသို့ ပြန်သွားရန်'}</span></button></div>
       {allNotes.length===0?<p className="empty-state">{lang==='ko'?'아직 작성한 메모가 없습니다. 말씀에서 구절을 선택하고 메모를 작성해 보세요.':'ရေးထားသော မှတ်စု မရှိသေးပါ။ ကျမ်းပိုဒ်ကို ရွေးပြီး မှတ်စု ရေးပါ။'}</p>:<div style={{display:'grid',gap:12}}>
-        <p style={{fontSize:12,color:'var(--muted)',margin:0}}>{lang==='ko'?'전체 메모 '+allNotes.length+'개':'မှတ်စု စုစုပေါင်း '+allNotes.length+' ခု'}</p>
-        {allNotes.map(item=>{const target=books.find(b=>b.code===item.book);return <article key={item.id} style={{minWidth:0,border:'1px solid var(--line)',borderRadius:12,padding:14,background:'var(--surface)',color:'var(--text)'}}>
+        <div className="bookmark-controls">
+          <div className="search-query-field">
+            <input type="text" className="search-input" value={noteQuery} autoComplete="off" aria-label={lang==='ko'?'메모 검색':'မှတ်စု ရှာရန်'} placeholder={lang==='ko'?'메모 내용 또는 요 3:16':'မှတ်စု သို့မဟုတ် ယောဟန် ၃:၁၆'} onChange={e=>setNoteQuery(e.target.value)}/>
+            {noteQuery&&<button className="search-query-clear" type="button" onClick={()=>setNoteQuery('')} aria-label={lang==='ko'?'검색어 지우기':'ရှာဖွေစကားလုံး ဖျက်ရန်'}><X size={18}/></button>}
+          </div>
+          <div className="bookmark-testament-tabs" role="group" aria-label={lang==='ko'?'메모 범위':'မှတ်စု ရှာဖွေမည့် အပိုင်း'}>
+            {['all','OT','NT'].map((id,i)=><button type="button" key={id} className={noteScope===id?'active':''} aria-pressed={noteScope===id} onClick={()=>setNoteScope(id)}>{(lang==='ko'?['전체','구약','신약']:['အားလုံး','ဓမ္မဟောင်း','ဓမ္မသစ်'])[i]}</button>)}
+          </div>
+          <small role="status">{visibleNotes.length} / {allNotes.length} {lang==='ko'?'개':'ခု'}</small>
+          {!visibleNotes.length&&<p className="empty-state">{lang==='ko'?'조건에 맞는 메모가 없습니다.':'ကိုက်ညီသော မှတ်စု မရှိပါ။'}</p>}
+        </div>
+        {visibleNotes.map(item=>{const target=books.find(b=>b.code===item.book);return <article key={item.id} style={{minWidth:0,border:'1px solid var(--line)',borderRadius:12,padding:14,background:'var(--surface)',color:'var(--text)'}}>
           <button type="button" onClick={()=>openSearchResult({book:target,chapter:Number(item.chapter),verse:Number.parseInt(item.verses[0],10)},primaryVersion)} style={{display:'flex',alignItems:'center',gap:8,width:'100%',padding:0,border:0,background:'transparent',color:'var(--text)',font:'inherit',fontWeight:700,textAlign:'start'}}><NotebookPen size={17} style={{flexShrink:0}}/><span style={{flex:1,minWidth:0,overflowWrap:'anywhere'}}>{localBookName(target)} {item.chapter}:{formatVerseRanges(item.verses)}</span><ChevronRight size={17} style={{flexShrink:0}}/></button>
           {(item.updatedAt||item.createdAt)>0&&<div style={{fontSize:11,color:'var(--muted)',marginTop:7}}>{formatNoteTime(item.updatedAt||item.createdAt)}</div>}
           <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',margin:'10px 0 0',fontSize:13,lineHeight:1.75}}>{renderNoteText(item.text)}</p>
