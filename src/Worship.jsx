@@ -122,7 +122,7 @@ function readFavorites(){
   } catch { return new Set() }
 }
 
-export default function Worship({lang}) {
+export default function Worship({lang,initialNumber}) {
   const ko=lang==='ko'
   const t=translations(ko)
   const [catalog,setCatalog]=useState(null)
@@ -146,7 +146,7 @@ export default function Worship({lang}) {
     await saveScore(item.url,blob,catalog)
     setSaved(await savedPaths())
   }
-  const [section,setSection]=useState('hymns')
+  const [section,setSection]=useState(initialNumber?'korean':'hymns')
   const [value,setValue]=useState('')
   const [index,setIndex]=useState(-1)
   const [zoom,setZoom]=useState(false)
@@ -185,7 +185,14 @@ export default function Worship({lang}) {
     const controller=new AbortController()
     savedPaths().then(paths=>{if(!controller.signal.aborted)setSaved(paths)})
     loadCatalog(controller.signal).then(data=>{
-      if(!controller.signal.aborted)setCatalog(data)
+      if(!controller.signal.aborted){
+        setCatalog(data)
+        if(initialNumber){
+          const n=data.korean?.findIndex(item=>Number(item.number)===initialNumber)??-1
+          if(n>=0)setIndex(n)
+          else setValue(String(initialNumber))
+        }
+      }
     }).catch(()=>{if(!controller.signal.aborted)setCatalog(false)})
     return ()=>controller.abort()
   },[attempt])

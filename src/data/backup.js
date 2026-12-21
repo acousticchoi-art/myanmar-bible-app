@@ -1,3 +1,4 @@
+import {folderKey,courseKey} from './readerTools.js'
 import { books } from './burmeseBible.js'
 import { normalizeBookmark, mergeBookmarkRecords } from './bookmarks.js'
 import { readingProgressKey, readingGoalKey, normalizeAnnualReading, mergeAnnualReading, normalizeReadingGoal, readingOrderKey, normalizeReadingOrder } from './readingProgress.js'
@@ -74,7 +75,7 @@ export function mergeBackup(current, incoming, allNotes){
 export function writeRecords(storage,records){
   const previous=new Map()
   try {
-    const recordKeys={...keys,...(records.readingProgress!==undefined?{readingProgress:readingProgressKey}:{}),...(records.readingGoal!==undefined?{readingGoal:readingGoalKey}:{}),...(records.readingOrder!==undefined?{readingOrder:readingOrderKey}:{}),...(records.mcheyneProgress!==undefined?{mcheyneProgress:mcheyneProgressKey}:{})}
+    const recordKeys={...keys,...(records.folders!==undefined?{folders:folderKey}:{}),...(records.course?{course:courseKey}:{}),...(records.readingProgress!==undefined?{readingProgress:readingProgressKey}:{}),...(records.readingGoal!==undefined?{readingGoal:readingGoalKey}:{}),...(records.readingOrder!==undefined?{readingOrder:readingOrderKey}:{}),...(records.mcheyneProgress!==undefined?{mcheyneProgress:mcheyneProgressKey}:{})}
     for(const [field,key] of Object.entries(recordKeys)){
       const old=storage.getItem(key)
       storage.setItem(key,JSON.stringify(records[field]))

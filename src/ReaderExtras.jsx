@@ -1,12 +1,12 @@
 import {useReaderBook} from './useReaderBook.js'
 import {useEffect,useState} from 'react'
 
-export function useScreenHold(reading){
+export function useScreenHold(reading,automatic=false){
   const [enabled,set]=useState(()=>localStorage.getItem('reader-screen-hold')==='1')
   const [state,status]=useState('waiting')
   const supported=!!navigator.wakeLock?.request
   useEffect(()=>{
-    if(!enabled||!reading||!supported)return
+    if((!enabled&&!automatic)||!reading||!supported)return
     let generation=0, lock
     function stop(){
       generation++
@@ -29,7 +29,7 @@ export function useScreenHold(reading){
     sync()
     document.addEventListener('visibilitychange',sync)
     return ()=>{stop();document.removeEventListener('visibilitychange',sync)}
-  },[enabled,reading,supported])
+  },[enabled,reading,supported,automatic])
   return {enabled,supported,state,toggle(){set(!enabled);localStorage.setItem('reader-screen-hold',enabled?'0':'1')}}
 }
 

@@ -1,3 +1,4 @@
+import {folderKey,courseKey,validFolders,validCourse,readExtra,mergeExtras} from './data/readerTools.js'
 import { useState } from 'react'
 import { readingOrders } from './data/readingProgress.js'
 import { makeBackup, mergeBackup, parseBackup, writeRecords } from './data/backup.js'
@@ -12,6 +13,7 @@ export default function Backup({ko,records,allNotes,apply}){
     try{
       const latest=readReadingSnapshot(localStorage)
       const backup=makeBackup(allNotes(),readBookmarkRecords(localStorage),records.highlights,latest.annual,latest.goal,latest.order,latest.progress)
+      backup.extra={folders:readExtra(folderKey),course:readExtra(courseKey)}
       const link=document.createElement('a')
       link.href=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}))
       link.download='kyanza-'+new Date().toISOString().slice(0,10)+'.json'
@@ -27,7 +29,14 @@ export default function Backup({ko,records,allNotes,apply}){
     setIncoming(null);setMessage('')
     try{
       if(file.size>32*1024*1024)throw Error()
-      setIncoming(parseBackup(await file.text()))
+      const raw=await file.text()
+      const incoming=parseBackup(raw)
+      const extra=JSON.parse(raw).extra
+      if(extra!==undefined){
+        if(!validFolders(extra?.folders)||(extra.course!==null&&!validCourse(extra.course)))throw Error()
+        incoming.extra=extra
+      }
+      setIncoming(incoming)
     }catch{setMessage(ko?'올바른 Kyanza 백업 파일을 선택하세요.':'မှန်ကန်သော Kyanza ဖိုင်ကို ရွေးပါ။')}
   }
   async function restore(){
@@ -37,6 +46,7 @@ export default function Backup({ko,records,allNotes,apply}){
       await withReadingStorageLock(()=>{
         const latest=readReadingSnapshot(localStorage)
         const next=mergeBackup({...records,bookmarks:readBookmarkRecords(localStorage),readingProgress:latest.annual,readingGoal:latest.goal,readingOrder:latest.order,mcheyneProgress:latest.progress},incoming,allNotes())
+        if(incoming.extra)Object.assign(next,mergeExtras(localStorage,incoming.extra))
         writeRecords(localStorage,next)
         apply(next);setIncoming(null)
       })
@@ -47,10 +57,11 @@ export default function Backup({ko,records,allNotes,apply}){
   return <div className="options-group backup-panel">
     <div className="options-group-heading">{ko?'개인 기록 백업':'မှတ်တမ်းများ အရန်သိမ်းရန်'}</div>
     <div style={{padding:14,display:'grid',gap:10,fontSize:13,lineHeight:1.7}}>
-      <span>{ko?'메모, 북마크, 형광펜, 통독 기록, 읽기 방식 및 목표를 JSON 파일로 저장합니다. 파일은 암호화되지 않습니다.':'မှတ်စု၊ မှတ်သားချက်၊ အရောင်ခြယ်ထားချက်၊ ဖတ်ရှုမှုမှတ်တမ်း၊ ကျမ်းစာဖတ်စဉ်နှင့် ရည်မှန်းချက်များကို စကားဝှက်မပါသော JSON ဖိုင်အဖြစ် သိမ်းပါမည်။'}</span>
+      <span>{ko?'메모, 북마크, 형광펜, 설교 폴더, 기간별 계획, 통독 기록, 읽기 방식 및 목표를 JSON 파일로 저장합니다. 파일은 암호화되지 않습니다.':'တရားဟောချက်၊ ဖတ်ရှုမည့်အစီအစဉ်၊ မှတ်စု၊ မှတ်သားချက်၊ အရောင်ခြယ်ထားချက်၊ ဖတ်ရှုမှုမှတ်တမ်း၊ ကျမ်းစာဖတ်စဉ်နှင့် ရည်မှန်းချက်များကို စကားဝှက်မပါသော JSON ဖိုင်အဖြစ် သိမ်းပါမည်။'}</span>
       <button className="menu-return-button" disabled={restoring} onClick={download}>{ko?'백업 파일 저장':'အရန်ဖိုင် သိမ်းရန်'}</button>
       <label>{ko?'복원할 파일 선택':'ပြန်ထည့်မည့်ဖိုင် ရွေးရန်'}<input type="file" disabled={restoring} accept=".json,application/json" style={{display:'block',maxWidth:'100%',marginTop:6}} onChange={choose}/></label>
       {incoming&&<>
+        {incoming.extra&&<span>{ko?'설교 폴더':'တရားဟောချက်'} {incoming.extra.folders.length} · {ko?'기존 기간별 계획 우선':'လက်ရှိအစီအစဉ်ကို ဦးစားပေးမည်'}</span>}
         <span>{ko?'메모':'မှတ်စု'} {incoming.notes.length} · {ko?'북마크':'မှတ်သားချက်'} {incoming.bookmarks.length} · {ko?'형광펜':'အရောင်ခြယ်'} {incoming.highlights.length} · {ko?'통독':'ဖတ်ရှုမှု'} {Object.values(incoming.readingProgress||{}).reduce((n,year)=>n+Object.keys(year).length,0)} {ko?'장':'အခန်း'}{incoming.readingGoal!==undefined&&<> · {ko?'하루 목표':'နေ့စဉ် ရည်မှန်းချက်'} {incoming.readingGoal}{ko?'장':' အခန်း'}</>}{incoming.readingOrder!==undefined&&<> · {readingOrders.find(o=>o.id===incoming.readingOrder)?.[ko?'ko':'my']}</>}{incoming.mcheyneProgress!==undefined&&<> · {ko?'맥체인':'မက်ချိန်း'} {Object.values(incoming.mcheyneProgress).reduce((n,year)=>n+Object.keys(year).length,0)} {ko?'본문':'ကျမ်းပိုဒ်'}</>}</span>
         <button className="menu-return-button" disabled={restoring} onClick={restore}>{ko?'기존 기록에 합치기':'မူလမှတ်တမ်းများနှင့် ပေါင်းရန်'}</button>
         <button className="menu-return-button" disabled={restoring} onClick={()=>setIncoming(null)}>{ko?'취소':'ပယ်ဖျက်ရန်'}</button>
