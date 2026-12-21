@@ -3,29 +3,8 @@ import {books} from './data/bookMetadata.js'
 import {folderKey,readExtra,validFolders} from './data/readerTools.js'
 import {useScreenHold} from './ReaderExtras.jsx'
 import {useReaderBook} from './useReaderBook.js'
+import {refs} from './data/hymnLinks.js'
 const lookup=Object.fromEntries(books.map(b=>[b.code,b]))
-const refs=[
- ['PSA',23,1,570,'주는 나를 기르시는 목자'],
- ['PSA',46,1,585,'내 주는 강한 성이요'],
- ['PSA',150,6,79,'주 하나님 지으신 모든 세계'],
- ['GEN',1,1,79,'주 하나님 지으신 모든 세계'],
- ['ISA',6,3,8,'거룩 거룩 거룩 전능하신 주님'],
- ['ISA',53,5,144,'예수 나를 위하여'],
- ['MAT',11,28,337,'내 모든 시험 무거운 짐을'],
- ['MAT',28,19,505,'온 세상 위하여'],
- ['LUK',2,14,115,'기쁘다 구주 오셨네'],
- ['LUK',15,24,305,'나 같은 죄인 살리신'],
- ['JHN',3,16,304,'그 크신 하나님의 사랑'],
- ['JHN',10,11,569,'선한 목자 되신 우리 주'],
- ['JHN',14,27,413,'내 평생에 가는 길'],
- ['ROM',5,8,150,'갈보리산 위에'],
- ['ROM',8,39,304,'그 크신 하나님의 사랑'],
- ['1CO',15,20,160,'무덤에 머물러'],
- ['EPH',2,8,305,'나 같은 죄인 살리신'],
- ['PHP',4,6,364,'내 기도하는 그 시간'],
- ['1JN',4,9,304,'그 크신 하나님의 사랑'],
- ['REV',22,20,176,'주 어느 때 다시 오실는지']
-]
 const words=`아담|အာဒံ|GEN|2|19
 하와|ဧဝ|GEN|3|20
 노아|နောဧ|GEN|6|9
@@ -119,6 +98,7 @@ export default function Ministry({ko,selection,name,match,format,navigate,hymn,b
   const [idx,index]=useState(0)
   const [title,type]=useState('')
   const [start,show]=useState(null)
+  const [preview,previewing]=useState(false)
   const [message,say]=useState('')
   const [query,search]=useState('')
   const [section,view]=useState('folders')
@@ -137,9 +117,12 @@ export default function Ministry({ko,selection,name,match,format,navigate,hymn,b
   const related=refs.filter(r=>r[0]===book.code&&r[1]===chapter)
   const shown=words.filter(r=>r.slice(0,2).some(s=>s.normalize().includes(query.trim().normalize())))
   return <section className="ky-tools">
-    <div className="ky-wrap">{[['folders','설교 모음','တရားဟောချက်'],['dictionary','인명·지명','လူနှင့်နေရာ'],['songs','관련 찬송','ဓမ္မသီချင်း']].map(([id,k,m])=><button key={id} aria-pressed={section===id} onClick={()=>view(id)}>{t(k,m)}</button>)}</div>
+    <div className="ky-wrap">{[['folders','설교 모음','တရားဟောချက်'],['dictionary','인명·지명','လူအမည်နှင့် နေရာအမည်'],['songs','관련 찬송','ဆက်စပ်ဓမ္မသီချင်း']].map(([id,k,m])=><button key={id} aria-pressed={section===id} onClick={()=>view(id)}>{t(k,m)}</button>)}</div>
     {section==='folders'&&<>
-      {selection&&<p>{t('선택한 본문','ရွေးထားသော ကျမ်းပိုဒ်')} · {label(selection)}</p>}
+      {selection&&<div className="ky-wrap"><strong>{label(selection)}</strong>
+        <button onClick={()=>previewing(true)}>▶ {t('설교 미리보기','ကြိုတင်ကြည့်ရန်')}</button>
+      </div>}
+      {preview&&selection&&<Present folder={{title:label(selection),items:[selection]}} start={0} ko={ko} match={match} label={label} exit={()=>previewing(false)}/>}
       <form className="ky-wrap" onSubmit={e=>{e.preventDefault();if(title.trim()&&save([...folders,{title:title.trim(),items:selection?[selection]:[]}])){index(folders.length);type('')}}}>
         <input maxLength={100} placeholder={t('설교 제목','တရားဟောချက် ခေါင်းစဉ်')} value={title} onChange={e=>type(e.target.value)}/>
         <button disabled={!folders||!title.trim()}>+ {selection?t('새 설교에 담기','အသစ်သိမ်းရန်'):t('폴더 만들기','ဖိုင်တွဲအသစ်')}</button>
@@ -156,7 +139,7 @@ export default function Ministry({ko,selection,name,match,format,navigate,hymn,b
         <button disabled={!i} onClick={()=>move(i,-1)}>↑</button><button disabled={i===folder.items.length-1} onClick={()=>move(i,1)}>↓</button>
         <button aria-label={t('본문 제거','ဖယ်ရှားရန်')} onClick={()=>{if(window.confirm(label(p)+' · '+t('제거할까요?','ဖယ်မလား။')))change(folder.items.filter((_,n)=>n!==i))}}>×</button>
       </div>)}
-      <p>{t('본문에서 절을 선택한 뒤 설교에 담으세요. 오프라인 설교 전에는 개역개정과 저드슨을 저장하세요.','အငယ်များ ရွေးပြီး တရားဟောချက်ထဲ ထည့်ပါ။ အင်တာနက်မရှိချိန်အတွက် ကိုရီးယားနှင့် ယုဒသန်ကျမ်းကို ကြိုသိမ်းပါ။')}</p>
+      <p>{t('본문에서 절을 선택한 뒤 설교에 담으세요. 오프라인 설교 전에는 개역개정과 저드슨을 저장하세요.','အခန်းငယ်များကို ရွေးပြီး တရားဟောချက်ထဲ ထည့်ပါ။ အင်တာနက်မရှိချိန်အတွက် ကိုရီးယားနှင့် ယုဒသန်ကျမ်းကို ကြိုသိမ်းပါ။')}</p>
       <button onClick={()=>navigate(book,chapter,selection?.verses[0]||1)}>{t('본문으로','ကျမ်းစာသို့')}</button>
       {start!==null&&folder&&<Present folder={folder} start={start} ko={ko} match={match} label={label} exit={()=>show(null)}/>}
     </>}

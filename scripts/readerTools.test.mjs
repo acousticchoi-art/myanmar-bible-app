@@ -1,3 +1,5 @@
+import {hasCompleteOfflineShell} from '../src/data/offlineShell.js'
+import {writeRecords} from '../src/data/backup.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {courseProgress,datePlus,validCourse,validFolders,mergeExtras,folderKey,courseKey} from '../src/data/readerTools.js'
@@ -28,4 +30,22 @@ test('merging a backup keeps the local plan and avoids duplicate sermon folders'
   assert.ok(validFolders(folders))
   assert.equal(validFolders([{title:'A',items:[{code:'GEN',chapter:51,verses:[1]}]}]),false)
   assert.deepEqual(mergeExtras(storage,{folders,course:null}),{folders,course})
+})
+test('offline readiness requires all lazy features including sermons and backups',async()=>{
+  const paths=['/assets/app-abc.js','/assets/site-abc.css','/assets/Ministry-abc.js','/assets/Backup-abc.js','/assets/Worship-abc.js']
+  const cache=new Map([['/',new Response('<script src="/assets/app-abc.js"></script>')],['/offline-assets.json',Response.json(paths)],...paths.map(p=>[p,new Response('ok')])])
+  const storage={keys:async()=>['kyanza-shell-abc'],open:async()=>({match:key=>cache.get(key)?.clone()})}
+  assert.equal(await hasCompleteOfflineShell(storage),true)
+  for(const path of paths){
+    cache.delete(path)
+    assert.equal(await hasCompleteOfflineShell(storage),false)
+    cache.set(path,new Response('ok'))
+  }
+})
+test('storage failure rolls back personal records, folders and plans together',()=>{
+  const map=new Map([[folderKey,'[]'],['bible-highlights','["GEN:1:1"]']])
+  const old=new Map(map)
+  const storage={getItem:k=>map.get(k)??null,removeItem:k=>map.delete(k),setItem(k,v){if(k===courseKey)throw Error('quota');map.set(k,v)}}
+  assert.throws(()=>writeRecords(storage,{notes:[],highlights:[],bookmarks:[],folders:[{title:'one',items:[]}],course:{start:'2026-12-21',days:90}}),/quota/)
+  assert.deepEqual(map,old)
 })

@@ -1,4 +1,4 @@
-import {useState,useEffect} from 'react'
+import {useState,useEffect,useMemo} from 'react'
 import {folderKey,courseKey,readExtra,courseProgress,validCourse,datePlus} from './data/readerTools.js'
 export function Years({annual,years,ko,mc,total}){
   return <details className="ky-tools"><summary>{ko?'연도별 통독 비교':'နှစ်အလိုက် နှိုင်းယှဉ်ရန်'}</summary>
@@ -43,11 +43,14 @@ export function Course({ko,today,annual,onNavigate,name}){
   function daysLabel(n){return n+(ko?'일':' ရက်')}
 }
 export function Missed({today,records,day,choose,ko}){
-  const items=[]
+  const items=useMemo(()=>{
+  const result=[]
   for(let d=today.slice(0,4)+'-01-01';d<=today;d=datePlus(d,1)){
     const n=day(d).filter((_,i)=>!Object.prototype.hasOwnProperty.call(records,d.slice(5)+':'+i)).length
-    if(n)items.push([d,n])
+    if(n)result.push([d,n])
   }
+  return result
+  },[records,today,day])
   const [limit,more]=useState(12)
   return <details className="ky-tools"><summary>{ko?'오늘까지 남은 맥체인 본문':'ယနေ့အထိ ဖတ်ရန်ကျန်'} · {items.reduce((n,r)=>n+r[1],0)}</summary>
     <div className="ky-wrap">{items.slice().reverse().slice(0,limit).map(([d,n])=><button key={d} onClick={e=>{choose(d);e.currentTarget.closest('details').open=false}}>{d.slice(5)} · {n}</button>)}</div>
@@ -75,11 +78,11 @@ export function OfflineReview({ko,saved,checking,ready}){
   const t=(a,b)=>ko?a:b
   const missing=status?[...new Set(status.passages.map(x=>x.code).filter(code=>!saved.ko?.has(code)||!saved.my?.has(code)))]:[]
   return <details className="ky-tools">
-    <summary>{t('오프라인 사용 점검','အင်တာနက်မရှိဘဲ အသုံးပြုရန် စစ်ဆေးခြင်း')}</summary>
+    <summary>{t('오프라인 사용 점검','အော့ဖ်လိုင်းအသုံးပြုရန် စစ်ဆေးခြင်း')}</summary>
     <p>{t('앱 · 메모 · 통독표 · 말씀 카드 도구','အက်ပ်၊ မှတ်စု၊ ဖတ်ရှုမှု၊ ကျမ်းပိုဒ်ပုံ')} · {ready?'✓':'—'}</p>
     <p>{t('말씀 카드와 검색은 저장한 역본과 책에 한해 사용할 수 있어요.','ပုံဖန်တီးရန်နှင့် ရှာရန် သိမ်းထားသည့်ကျမ်းများကိုသာ သုံးနိုင်ပါသည်။')}</p>
     {status===false?<p>{t('저장소 확인 실패','မှတ်တမ်း စစ်ဆေးမရပါ')}</p>:!status?'…':<>
-      <p>{t('설교용 두 역본 미저장 도서','တရားဟောရန် ကျမ်းနှစ်မျိုး မစုံသေးသောအုပ်များ')} · {checking?'…':missing.join(', ')||'0'}</p>
+      <p>{t('설교에 필요한 역본이 빠진 책','တရားဟောရန် ဘာသာပြန်ကျမ်းနှစ်မျိုး မစုံသေးသော ကျမ်းစာအုပ်များ')} · {checking?'…':missing.join(', ')||'0'}</p>
       <p>{t('찬송가 목록','သီချင်းစာရင်း')} {status.catalog?'✓':'—'} · {t('저장 악보 파일','သိမ်းထားသော သီချင်းဖိုင်')} {status.scores}</p>
     </>}
   </details>
