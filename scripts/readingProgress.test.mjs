@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { books } from '../src/data/burmeseBible.js'
-import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats, readingBookSummary } from '../src/data/readingProgress.js'
+import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats, readingBookSummary, editReadingRecord } from '../src/data/readingProgress.js'
 test('a new year never clears prior completion dates',()=>{
   assert.equal(bibleChapterTotal,1189)
   let a=toggleAnnualReading({},'GEN:1',new Date(2026,11,31,23,59,59))
@@ -153,4 +153,29 @@ test('navigator book progress treats dated and undated chapters as completed and
   const records={'RUT:1':null,'RUT:2':'2026-12-21','RUT:4':'2026-12-20','GEN:1':null,'RUT:5':null}
   assert.deepEqual(readingBookSummary(book,records),{count:3,total:4,next:3,finished:false})
   assert.deepEqual(readingBookSummary(book,{...records,'RUT:3':'2026-12-21'}),{count:4,total:4,next:null,finished:true})
+})
+
+test('calendar edits move exactly one chapter without inventing a completion time or changing other years',()=>{
+  const a={2026:{'GEN:1':'2026-12-21T10:30:00','GEN:2':'2026-12-21'},2025:{'GEN:1':'2025-01-01'}}
+  const args={key:'GEN:1',previousStamp:'2026-12-21T10:30:00',today:'2026-12-21',date:'2026-11-30'}
+  const changed=editReadingRecord(a,args)
+  assert.equal(changed.annual[2026]['GEN:1'],'2026-11-30')
+  assert.equal(changed.annual[2026]['GEN:2'],'2026-12-21')
+  assert.equal(changed.annual[2025],a[2025])
+  assert.equal(a[2026]['GEN:1'],'2026-12-21T10:30:00')
+  assert.equal(monthReadingStats(changed.annual[2026],2026,11).chapters,1)
+  assert.equal(monthReadingStats(changed.annual[2026],2026,12).chapters,1)
+  assert.equal(annualReadingStats(changed.annual[2026],2026).completed,2)
+  const same=editReadingRecord(a,{...args,date:'2026-12-21'})
+  assert.equal(same.annual,a);assert.equal(same.changed,false)
+})
+test('calendar removal rejects stale, nonexistent, other-year or invalid edits and preserves remaining records',()=>{
+  const a={2026:{'GEN:1':'2026-12-21','GEN:2':'2026-12-20'},2025:{'GEN:1':null}}
+  const args={key:'GEN:1',previousStamp:'2026-12-21',today:'2026-12-21',date:'2026-12-20'}
+  for(const invalid of [{date:'2026-12-22'},{date:'2025-12-21'},{date:'2026-02-30'},{key:'GEN:50'},{previousStamp:null},{today:'2027-01-01'}])assert.throws(()=>editReadingRecord(a,{...args,...invalid}))
+  const removed=editReadingRecord(a,{...args,remove:true})
+  assert.deepEqual(removed.annual[2026],{'GEN:2':'2026-12-20'})
+  assert.deepEqual(removed.annual[2025],a[2025])
+  assert.equal(removed.removed,true)
+  assert.throws(()=>editReadingRecord(removed.annual,{...args,remove:true}))
 })

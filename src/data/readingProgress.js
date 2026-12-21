@@ -267,3 +267,18 @@ export function readingBookSummary(book,records){
   }
   return {count,total:book.chapters,next,finished:count===book.chapters}
 }
+
+/** Edit only a known existing current-year completion. A stale editor may not
+ * recreate or remove another record. Moving a date does not invent a time. */
+export function editReadingRecord(annual,{key,previousStamp,date,today,remove=false}){
+  const year=typeof today==='string'?today.slice(0,4):''
+  if(Number(year)<1900||typeof today!=='string'||today.length!==10||!validTimestamp(today,year)||!validReadingKeys.has(key))throw Error('Invalid reading record')
+  const source=annual[year]||{}
+  if(!hasReadingRecord(source,key)||source[key]!==previousStamp)throw Error('Reading record changed')
+  if(!remove&&(typeof date!=='string'||date.length!==10||!validTimestamp(date,year)||date>today))throw Error('Invalid reading date')
+  if(!remove&&source[key]?.slice(0,10)===date)return {annual,removed:false,changed:false}
+  const records={...source}
+  if(remove)delete records[key]
+  else records[key]=date
+  return {annual:{...annual,[year]:records},removed:remove,changed:true}
+}
