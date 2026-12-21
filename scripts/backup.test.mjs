@@ -80,3 +80,15 @@ test('plan mode and repeated-reading checklist survive backup and merge',()=>{
   assert.throws(()=>makeBackup([],[],[],{},4,'bogus',plan))
   assert.throws(()=>makeBackup([],[],[],{},4,'mcheyne',{2026:{'01-01:9':'2026-01-01'}}))
 })
+
+test('bookmark translation and save date round-trip through backups without changing old records',()=>{
+  const fresh={...mark,version:'msb',createdAt:1797828341234}
+  const parsed=parseBackup(JSON.stringify(makeBackup([],[fresh],[])))
+  assert.deepEqual(parsed.bookmarks,[fresh])
+  const legacy=parseBackup(JSON.stringify(makeBackup([],[mark],[])))
+  assert.deepEqual(legacy.bookmarks,[mark])
+  assert.deepEqual(mergeBackup({...empty,bookmarks:[mark]},parsed,[]).bookmarks,[fresh])
+  assert.deepEqual(mergeBackup({...empty,bookmarks:[fresh]},legacy,[]).bookmarks,[fresh])
+  const conflict={...fresh,text:'other version',version:'my'}
+  assert.deepEqual(mergeBackup({...empty,bookmarks:[fresh]},makeBackup([],[conflict],[]),[]).bookmarks,[fresh])
+})

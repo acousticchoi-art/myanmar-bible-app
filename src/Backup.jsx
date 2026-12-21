@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { readingOrders } from './data/readingProgress.js'
 import { makeBackup, mergeBackup, parseBackup, writeRecords } from './data/backup.js'
 import { readReadingSnapshot, withReadingStorageLock } from './data/readingStorage.js'
+import { readBookmarkRecords } from './data/bookmarks.js'
 
 export default function Backup({ko,records,allNotes,apply}){
   const [incoming,setIncoming]=useState(null)
@@ -10,7 +11,7 @@ export default function Backup({ko,records,allNotes,apply}){
   function download(){
     try{
       const latest=readReadingSnapshot(localStorage)
-      const backup=makeBackup(allNotes(),records.bookmarks,records.highlights,latest.annual,latest.goal,latest.order,latest.progress)
+      const backup=makeBackup(allNotes(),readBookmarkRecords(localStorage),records.highlights,latest.annual,latest.goal,latest.order,latest.progress)
       const link=document.createElement('a')
       link.href=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}))
       link.download='kyanza-'+new Date().toISOString().slice(0,10)+'.json'
@@ -35,7 +36,7 @@ export default function Backup({ko,records,allNotes,apply}){
     try{
       await withReadingStorageLock(()=>{
         const latest=readReadingSnapshot(localStorage)
-        const next=mergeBackup({...records,readingProgress:latest.annual,readingGoal:latest.goal,readingOrder:latest.order,mcheyneProgress:latest.progress},incoming,allNotes())
+        const next=mergeBackup({...records,bookmarks:readBookmarkRecords(localStorage),readingProgress:latest.annual,readingGoal:latest.goal,readingOrder:latest.order,mcheyneProgress:latest.progress},incoming,allNotes())
         writeRecords(localStorage,next)
         apply(next);setIncoming(null)
       })

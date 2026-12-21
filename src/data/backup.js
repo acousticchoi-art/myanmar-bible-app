@@ -1,4 +1,5 @@
 import { books } from './burmeseBible.js'
+import { normalizeBookmark, mergeBookmarkRecords } from './bookmarks.js'
 import { readingProgressKey, readingGoalKey, normalizeAnnualReading, mergeAnnualReading, normalizeReadingGoal, readingOrderKey, normalizeReadingOrder } from './readingProgress.js'
 import { mcheyneProgressKey, normalizeMcheyneProgress, mergeMcheyneProgress } from './mcheyne.js'
 
@@ -18,9 +19,10 @@ function clean(data){
     check(validChapter(book,Number(chapter))&&validVerse(verse)&&key===book+':'+Number(chapter)+':'+verse)
     return key
   })
-  const bookmarks=data.bookmarks.map(({book,chapter,verse,bookName,text,key})=>{
-    check(validChapter(book,chapter)&&validVerse(verse)&&key===book+':'+chapter+':'+verse&&typeof text==='string')
-    return {key,book,chapter,verse,bookName:typeof bookName==='string'?bookName:book,text}
+  const bookmarks=data.bookmarks.map(item=>{
+    const bookmark=normalizeBookmark(item)
+    check(bookmark)
+    return bookmark
   })
   const notes=data.notes.map(({id,book,chapter,verses,text,createdAt,updatedAt})=>{
     check(typeof id==='string'&&id.length>0&&validChapter(book,Number(chapter))&&typeof text==='string'&&text.trim())
@@ -49,8 +51,7 @@ export function parseBackup(text){
 // as ordinary editable notes, without writing arbitrary keys from a file.
 export function mergeBackup(current, incoming, allNotes){
   const highlights=[...new Set([...current.highlights,...incoming.highlights])]
-  const bookmarks=new Map(current.bookmarks.map(item=>[item.key,item]))
-  for(const item of incoming.bookmarks)if(!bookmarks.has(item.key))bookmarks.set(item.key,item)
+  const bookmarks=mergeBookmarkRecords(current.bookmarks,incoming.bookmarks)
   const notes=[...current.notes]
   const ids=new Set(allNotes.map(n=>n.id))
   const signature=n=>JSON.stringify([n.book,Number(n.chapter),n.verses.map(String),n.text])
@@ -67,7 +68,7 @@ export function mergeBackup(current, incoming, allNotes){
   const readingGoal=incoming.readingGoal??current.readingGoal
   const readingOrder=incoming.readingOrder??current.readingOrder
   const mcheyneProgress=current.mcheyneProgress!==undefined||incoming.mcheyneProgress!==undefined?mergeMcheyneProgress(current.mcheyneProgress,incoming.mcheyneProgress):undefined
-  return {notes,bookmarks:[...bookmarks.values()],highlights,readingProgress,...(readingGoal===undefined?{}:{readingGoal}),...(readingOrder===undefined?{}:{readingOrder}),...(mcheyneProgress===undefined?{}:{mcheyneProgress})}
+  return {notes,bookmarks,highlights,readingProgress,...(readingGoal===undefined?{}:{readingGoal}),...(readingOrder===undefined?{}:{readingOrder}),...(mcheyneProgress===undefined?{}:{mcheyneProgress})}
 }
 
 export function writeRecords(storage,records){
