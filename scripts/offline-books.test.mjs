@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { books } from '../src/data/bookMetadata.js'
 import { isCompleteBookData, storedBibleKey, verifiedBibleKey, collectVerifiedBookCodes } from '../src/data/bookIntegrity.js'
-import { downloadBible, retryableDownloadError } from '../src/data/downloadBible.js'
+import { downloadBible, retryableDownloadError, selectOfflineBooks, offlineDownloadStatus } from '../src/data/downloadBible.js'
 import { readSource } from '../src/data/bibleSource.js'
 
 const book=code=>books.find(b=>b.code===code)
@@ -78,4 +78,23 @@ test('source abort propagates during body download and HTTP status is retained',
   t.mock.restoreAll()
   t.mock.method(globalThis,'fetch',async()=>({ok:false,status:404}))
   await assert.rejects(readSource('/missing.json','json'),error=>error.status===404&&!retryableDownloadError(error))
+})
+
+test('offline targets select exactly the 66, 39, 27 or one requested book',()=>{
+  assert.equal(selectOfflineBooks(books,'all').length,66)
+  const ot=selectOfflineBooks(books,'OT'),nt=selectOfflineBooks(books,'NT')
+  assert.equal(ot.length,39);assert.equal(nt.length,27)
+  assert.equal(ot[0].code,'GEN');assert.equal(nt[0].code,'MAT')
+  assert.deepEqual([...ot,...nt],books)
+  assert.deepEqual(selectOfflineBooks(books,'book','JUD'),[book('JUD')])
+  assert.deepEqual(selectOfflineBooks(books,'book','INVALID'),[])
+  assert.deepEqual(selectOfflineBooks(books,'unknown'),[])
+  assert.deepEqual(offlineDownloadStatus(books,new Set(['GEN','JUD']),'book','JUD'),{target:[book('JUD')],total:1,completed:1})
+  assert.equal(offlineDownloadStatus(books,new Set(['GEN','JUD']),'NT').completed,1)
+})
+test('partial download progress preserves previously verified books outside the selected range',async()=>{
+  const progress=[],calls=[]
+  await downloadBible({version:'my',books:[book('JUD'),book('3JN')],onProgress:(n,saved)=>progress.push([n,saved]),getSavedCodes:async()=>new Set(['GEN','JUD']),load:async b=>{calls.push(b.code);return complete(b)}})
+  assert.deepEqual(calls,['3JN'])
+  assert.deepEqual(progress,[[1,new Set(['GEN','JUD'])],[2,new Set(['GEN','JUD','3JN'])]])
 })
