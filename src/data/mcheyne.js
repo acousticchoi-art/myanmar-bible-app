@@ -48,6 +48,9 @@ export function normalizeMcheyneProgress(value,strict=false){
 export function loadMcheyneProgress(storage=localStorage){
   try{return normalizeMcheyneProgress(JSON.parse(storage.getItem(mcheyneProgressKey)||'{}'))}catch{return {}}
 }
+export function readStoredMcheyneProgress(storage){
+  return normalizeMcheyneProgress(JSON.parse(storage.getItem(mcheyneProgressKey)??'{}'),true)
+}
 export function mergeMcheyneProgress(current,incoming){
   const out=normalizeMcheyneProgress(current||{})
   for(const [year,records] of Object.entries(normalizeMcheyneProgress(incoming||{}))){
@@ -75,12 +78,15 @@ function completionDateFor(segments,key){
   }
   return null
 }
-export function toggleMcheynePortion(progress,annual,date,slot,now=new Date()){
+export function toggleMcheynePortion(progress,annual,date,slot,now=new Date(),desired){
   const today=readingDateKey(now),year=today.slice(0,4),day=date.slice(5,10)
   const portion=parsed[day]?.[slot]
   if(!portion||!Number.isInteger(slot)||date.length!==10||!validTimestamp(date,year)||date>today)throw Error('Invalid plan date')
-  const key=day+':'+slot,records={...(progress[year]||{})}
-  if(hasReadingRecord(records,key)){
+  const key=day+':'+slot,previous=progress[year]||{}
+  const checked=hasReadingRecord(previous,key)
+  if(typeof desired==='boolean'&&checked===desired)return {progress,annual}
+  const records={...previous}
+  if(checked){
     delete records[key]
     // The general chapter record may have been independently confirmed, or
     // read through another portion. Never delete it when unchecking the plan.

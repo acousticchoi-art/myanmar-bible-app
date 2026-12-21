@@ -53,12 +53,25 @@ export function loadReadingProgress(storage=localStorage){
     return migrateUndatedReading(JSON.parse(storage.getItem(legacyReadingProgressKey)||'[]'))
   }catch{return {}}
 }
-export function toggleAnnualReading(annual,key,date){
-  if(!validReadingKeys.has(key))return annual
-  const year=date.getFullYear(),records={...(annual[year]||{})}
-  if(hasReadingRecord(records,key))delete records[key]
-  else records[key]=readingTimestamp(date)
+// Storage mutations use strict reads. Never replace malformed stored records with an empty object.
+export function readStoredAnnualReading(storage){
+  const annual=storage.getItem(readingProgressKey)
+  if(annual!==null)return normalizeAnnualReading(JSON.parse(annual),true)
+  const legacy=JSON.parse(storage.getItem(legacyReadingProgressKey)??'[]')
+  if(!Array.isArray(legacy))throw Error('Invalid legacy reading progress')
+  return migrateUndatedReading(legacy)
+}
+export function setAnnualReadingCompletion(annual,key,date,desired){
+  if(!validReadingKeys.has(key)||typeof desired!=='boolean')return annual
+  const year=date.getFullYear(),previous=annual[year]||{}
+  if(hasReadingRecord(previous,key)===desired)return annual
+  const records={...previous}
+  if(desired)records[key]=readingTimestamp(date)
+  else delete records[key]
   return {...annual,[year]:records}
+}
+export function toggleAnnualReading(annual,key,date){
+  return setAnnualReadingCompletion(annual,key,date,!hasReadingRecord(annual[date.getFullYear()]||{},key))
 }
 export function mergeAnnualReading(current,incoming){
   const merged=normalizeAnnualReading(current||{})
