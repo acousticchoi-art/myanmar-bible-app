@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { books } from '../src/data/bookMetadata.js'
-import { isCompleteBookData, storedBibleKey, verifiedBibleKey, collectVerifiedBookCodes } from '../src/data/bookIntegrity.js'
+import { isCompleteBookData, storedBibleKey, verifiedBibleKey, collectVerifiedBookCodes, collectVerifiedBookVersions } from '../src/data/bookIntegrity.js'
 import { downloadBible, retryableDownloadError, selectOfflineBooks, offlineDownloadStatus } from '../src/data/downloadBible.js'
 import { readSource } from '../src/data/bibleSource.js'
 
@@ -97,4 +97,25 @@ test('partial download progress preserves previously verified books outside the 
   await downloadBible({version:'my',books:[book('JUD'),book('3JN')],onProgress:(n,saved)=>progress.push([n,saved]),getSavedCodes:async()=>new Set(['GEN','JUD']),load:async b=>{calls.push(b.code);return complete(b)}})
   assert.deepEqual(calls,['3JN'])
   assert.deepEqual(progress,[[1,new Set(['GEN','JUD'])],[2,new Set(['GEN','JUD','3JN'])]])
+})
+
+test('reader recovery checks only the requested book and lists verified alternative translations',async()=>{
+  const ruth=book('RUT'), data=new Map([
+    [storedBibleKey('my','RUT'),{data:complete(ruth)}],
+    [verifiedBibleKey('my','RUT'),{}],
+    [storedBibleKey('ko','RUT'),{data:complete(ruth)}],
+    [storedBibleKey('msb','RUT'),{data:{bookCode:'RUT',chapters:{}}}],
+    [storedBibleKey('niv','GEN'),{data:complete(book('GEN'))}],
+    [verifiedBibleKey('niv','RUT'),{}]
+  ])
+  const reads=[]
+  const found=await collectVerifiedBookVersions({versions:['my','msb','ko','niv','my'],book:ruth,keys:new Set(data.keys()),read:async id=>{reads.push(id);return data.get(id)},mark:async id=>data.set(id,{}),unmark:async id=>data.delete(id)})
+  assert.deepEqual(found,['my','ko'])
+  assert.deepEqual(reads,['msb:RUT','ko:RUT'])
+  assert.ok(data.has(verifiedBibleKey('ko','RUT')))
+  assert.equal(data.has(verifiedBibleKey('msb','RUT')),false)
+})
+test('reader recovery ignores aborted book selection checks',async()=>{
+  const controller=new AbortController(),ruth=book('RUT')
+  await assert.rejects(collectVerifiedBookVersions({versions:['my','ko'],book:ruth,keys:new Set([storedBibleKey('my','RUT')]),signal:controller.signal,read:async()=>{controller.abort();return {data:complete(ruth)}},mark:async()=>assert.fail('must not mark cancelled data'),unmark:async()=>{}}),{name:'AbortError'})
 })

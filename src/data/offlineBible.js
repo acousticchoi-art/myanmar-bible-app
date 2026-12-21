@@ -1,6 +1,6 @@
 import { restoreJudson } from './restoreJudson.js'
 import { books, getBookMetadata } from './bookMetadata.js'
-import { isCompleteBookData, storedBibleKey, verifiedBibleKey, collectVerifiedBookCodes } from './bookIntegrity.js'
+import { isCompleteBookData, storedBibleKey, verifiedBibleKey, collectVerifiedBookCodes, collectVerifiedBookVersions } from './bookIntegrity.js'
 // Kyanza offline Bible storage. Uses IndexedDB so full-book text does not fill localStorage.
 const DB_NAME = 'kyanza-offline-bible';
 const STORE = 'books';
@@ -72,6 +72,18 @@ export async function getSavedBibleCodes(version,{forceVerify=false,signal}={}) 
     mark:id=>transaction('readwrite',store=>store.put({id})),
     unmark:id=>transaction('readwrite',store=>store.delete(id))
   });
+}
+
+export async function getSavedBibleVersionsForBook(code,versions,{signal}={}){
+  const book=getBookMetadata(code)
+  if(!book)return []
+  const keys=new Set(await transaction('readonly',store=>store.getAllKeys()))
+  return collectVerifiedBookVersions({
+    versions,book,keys,signal,
+    read:id=>transaction('readonly',store=>store.get(id)),
+    mark:id=>transaction('readwrite',store=>store.put({id})),
+    unmark:id=>transaction('readwrite',store=>store.delete(id))
+  })
 }
 
 export const readBurmeseOffline = code => readOfflineBible('my', code);

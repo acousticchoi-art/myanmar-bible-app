@@ -33,3 +33,15 @@ export async function collectVerifiedBookCodes({version,books,keys,read,mark,unm
   }
   return saved
 }
+
+// Only inspect the requested book when a reader needs an alternative translation.
+export async function collectVerifiedBookVersions({versions,book,keys,read,mark,unmark,signal}){
+  if(!book)return []
+  const found=[]
+  for(const version of new Set(versions)){
+    const saved=await collectVerifiedBookCodes({version,books:[book],keys,read,mark,unmark,signal})
+    if(saved.has(book.code))found.push(version)
+  }
+  if(signal?.aborted)throw abortError(signal)
+  return found
+}

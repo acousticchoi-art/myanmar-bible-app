@@ -10,7 +10,7 @@ import { alignVerses, indexChapterNotes } from './data/reader.js'
 import { normalizeSearch, searchBible, searchVersions } from './data/bibleSearch.js'
 import { Component, Fragment, lazy, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { books } from './data/burmeseBible'
-import { getSavedBibleCodes } from './data/offlineBible'
+import { getSavedBibleCodes, getSavedBibleVersionsForBook } from './data/offlineBible'
 import { BookOpen, Bookmark, Headphones, Home, Search, Highlighter, NotebookPen, Share2, ChevronDown, ChevronLeft, ChevronRight, Type, Sun, Moon, X, Check, CalendarDays, Sparkles, Languages, Columns2, Copy, Music2 } from 'lucide-react'
 
 const Worship=lazy(()=>import('./Worship.jsx'))
@@ -417,6 +417,43 @@ function RecentPassages({lang,history,book,chapter,localBookName,onNavigate}){
 const newTestamentStart=books.findIndex(b=>b.code==='MAT')
 const testamentBooks={OT:books.slice(0,newTestamentStart),NT:books.slice(newTestamentStart)}
 const testamentOf=book=>testamentBooks.NT.some(b=>b.code===book.code)?'NT':'OT'
+function useReaderSavedVersions(book,enabled,refresh){
+  const [result,setResult]=useState(null)
+  useEffect(()=>{
+    if(!enabled){setResult(null);return}
+    const controller=new AbortController()
+    setResult(null)
+    getSavedBibleVersionsForBook(book.code,translationList.map(item=>item.id),{signal:controller.signal}).then(versions=>{
+      if(!controller.signal.aborted)setResult({code:book.code,versions})
+    },()=>{
+      if(!controller.signal.aborted)setResult({code:book.code,versions:[],error:true})
+    })
+    return ()=>controller.abort()
+  },[book.code,enabled,refresh])
+  return result?.code===book.code?result:null
+}
+
+function ReaderRecovery({lang,bookTitle,version,otherVersion,saved,offline,downloading,downloadError,onRetry,onSave,onPause,onChoose,onDisableCompare}){
+  const ko=lang==='ko'
+  const choices=(saved?.versions||[]).filter(id=>id!==version&&id!==otherVersion)
+  const buttonStyle={minHeight:40,justifyContent:'center',padding:'7px 10px',fontSize:12,whiteSpace:'normal'}
+  return <div className="sample-notice" style={{display:'grid',gap:10,lineHeight:1.65}}>
+    <div role="alert"><strong>{translationNames[version]} · {bookTitle}</strong><br/>{offline?(ko?'인터넷 연결이 없어 이 본문을 열지 못했습니다.':'အင်တာနက် မချိတ်ဆက်ထားသဖြင့် ဤကျမ်းစာကို ဖွင့်၍မရပါ။'):(ko?'본문을 열지 못했습니다. 다시 시도해 주세요.':'ကျမ်းစာကို ဖွင့်၍မရပါ။ ထပ်ကြိုးစားပါ။')}</div>
+    {!saved&&<span role="status">{ko?'다른 저장된 번역본 확인 중…':'သိမ်းထားသော အခြားဘာသာပြန်များကို စစ်ဆေးနေသည်…'}</span>}
+    {saved?.error&&<span>{ko?'기기 저장 상태를 확인하지 못했습니다.':'စက်တွင် သိမ်းဆည်းထားမှုကို မစစ်ဆေးနိုင်ပါ။'}</span>}
+    {choices.length>0&&<div style={{display:'grid',gap:5}}>
+      <strong style={{fontSize:12}}>{ko?'이 책을 저장한 다른 번역본':'ဤကျမ်းစာအုပ် သိမ်းထားသော အခြားဘာသာပြန်များ'}</strong>
+      {choices.map(id=><button key={id} type="button" className="menu-return-button" style={buttonStyle} onClick={()=>onChoose(id)}>{translationNames[id]} ›</button>)}
+    </div>}
+    {offline&&saved&&!saved.error&&choices.length===0&&!onDisableCompare&&<span>{ko?'이 책의 다른 저장된 번역본이 없습니다.':'ဤကျမ်းစာအုပ်၏ အခြားဘာသာပြန်များ သိမ်းထားခြင်းမရှိပါ။'}</span>}
+    <div style={{display:'flex',flexWrap:'wrap',gap:7}}>
+      <button type="button" className="menu-return-button" style={buttonStyle} onClick={onRetry}>{ko?'다시 시도':'ထပ်ကြိုးစားရန်'}</button>
+      {onPause?<button type="button" className="menu-return-button" style={buttonStyle} onClick={onPause}>{ko?'저장 일시정지':'ခေတ္တရပ်ရန်'}</button>:!offline&&<button type="button" className="menu-return-button" style={buttonStyle} disabled={Boolean(downloading)} onClick={onSave}>{downloading===version?(ko?'저장 중…':'သိမ်းဆည်းနေသည်…'):(ko?'이 책 저장 후 열기':'ဤကျမ်းစာအုပ် သိမ်းပြီး ဖွင့်ရန်')}</button>}
+      {onDisableCompare&&<button type="button" className="menu-return-button" style={buttonStyle} onClick={onDisableCompare}>{ko?'한 번역본만 보기':'ဘာသာပြန် တစ်မျိုးသာ ဖတ်ရန်'}</button>}
+    </div>
+    {downloadError&&<span role="alert" style={{color:'#b34949',fontSize:12}}>{downloadError}</span>}
+  </div>
+}
 const emptySavedBooks=new Set()
 function OfflineDownloadCard({item,lang,savedCodes,target,onTargetChange,localBookName,checking,downloading,error,storageError,onDownload,onPause}){
   const ko=lang==='ko',active=downloading===item.id,locked=Boolean(downloading)
@@ -1379,9 +1416,9 @@ export default function App() {
     })()
     return ()=>{active=false;controller.abort()}
   },[tab,optionPage,offlineVerifyRequest,lang])
-  const downloadOffline=async (version,targetBooks)=>{
-    if(downloadController.current||!targetBooks.length)return
-    setOfflineTargets(old=>old[version]?old:{...old,[version]:{scope:'all',code:book.code}})
+  const downloadOffline=async (version,targetBooks,requestedTarget)=>{
+    if(downloadController.current||!targetBooks.length)return false
+    setOfflineTargets(old=>requestedTarget?{...old,[version]:requestedTarget}:old[version]?old:{...old,[version]:{scope:'all',code:book.code}})
     const controller=new AbortController()
     downloadController.current=controller
     downloadVersionRef.current=version
@@ -1393,10 +1430,12 @@ export default function App() {
         version,books:targetBooks,load:bookLoaders[version],signal:controller.signal,
         onProgress:(_count,saved)=>setOfflineSavedBooks(old=>({...old,[version]:saved}))
       })
+      return !controller.signal.aborted
     }catch(error){
       if(!controller.signal.aborted){
         setOfflineError(old=>({...old,[version]:lang==='ko'?'다운로드가 중단되었습니다. 네트워크·저장 공간 확인 후 다시 누르면 이어받습니다.':'ဒေါင်းလုဒ် ရပ်သွားသည်။ အင်တာနက်နှင့် နေရာလွတ်စစ်ပြီး ထပ်နှိပ်ပါ။'}))
       }
+      return false
     }finally{
       downloadController.current=null
       downloadVersionRef.current=null
@@ -1413,7 +1452,8 @@ export default function App() {
   useEffect(()=>{const onScroll=()=>setShowScrollTop(window.scrollY>420);window.addEventListener('scroll',onScroll,{passive:true});onScroll();return()=>window.removeEventListener('scroll',onScroll)},[])
   useKoreanFont(lang==='ko'||primaryVersion==='ko'||(compare&&secondaryVersion==='ko')||
     searchReport?.groups.some(group=>group.version==='ko'&&group.total>0))
-  const primary=useReaderBook(book,readerEnabled?primaryVersion:null)
+  const [primaryRetry,setPrimaryRetry]=useState(0)
+  const primary=useReaderBook(book,readerEnabled?primaryVersion:null,primaryRetry)
   const [secondaryRetry,setSecondaryRetry]=useState(0)
   const secondary=useReaderBook(book,readerEnabled&&compare&&secondaryVersion!==primaryVersion?secondaryVersion:null,secondaryRetry)
   // Start while the user picks a chapter, or just before the next book boundary.
@@ -1428,6 +1468,21 @@ export default function App() {
   const bibleError=primary?.error?(lang==='ko'?'본문을 열 수 없습니다. 인터넷 연결을 확인해 주세요.':'ကျမ်းစာကို ဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ဆေးပါ။'):''
   const localBookName=b=>lang==='ko'?b.ko:(burmeseBookNames[b.code]||b.en)
   const bookTitle=localBookName(book)
+  const recoveryNeeded=tab==='read'&&Boolean(primary?.error||secondary?.error)
+  const readerSavedVersions=useReaderSavedVersions(book,recoveryNeeded,offlineDownloading)
+  const previousOffline=useRef(offline)
+  useEffect(()=>{
+    const reconnected=previousOffline.current&&!offline
+    previousOffline.current=offline
+    if(reconnected&&tab==='read'){
+      if(primary?.error)setPrimaryRetry(n=>n+1)
+      if(secondary?.error)setSecondaryRetry(n=>n+1)
+    }
+  },[offline,tab,primary?.error,secondary?.error])
+  const saveReaderBook=async (version,retry)=>{
+    const ok=await downloadOffline(version,[book],{scope:'book',code:book.code})
+    if(ok)retry(n=>n+1)
+  }
   const chapterVerses=readerBookData?.bookCode===book.code ? readerBookData.chapters[chapter]||emptyChapter : emptyChapter
   useLayoutEffect(()=>{
     const arrival=swipeArrival.current
@@ -1830,7 +1885,7 @@ export default function App() {
     {tab==='worship' ? <DeferredError ko={lang==='ko'}><Suspense fallback={<DeferredLoading ko={lang==='ko'}/>}><Worship lang={lang}/></Suspense></DeferredError> : tab==='read' ? <section className="reader">
       <div className="reader-heading reader-heading-hidden"><div><span className="eyebrow">{t.readEyebrow}</span><h1>{t.readTitle}</h1></div><div className="reader-actions"><button className={compare?'soft-btn compare-on':'soft-btn'} onClick={toggleCompare}><Columns2 size={16}/> {compare?(lang==='ko'?'함께 보기 중':'နှစ်ဘာသာ'): (lang==='ko'?'두 성경 함께 보기':'ဘာသာနှစ်မျိုး')}</button></div></div>
       <div className="version-selectors"><label className="version-picker"><span>{lang==='ko'?'첫 번째 번역본':'ပထမဘာသာပြန်'}</span><select value={primaryVersion} onChange={e=>setVersion('primary',e.target.value)}>{translationOptions(lang)}</select></label>{compare&&<label className="version-picker"><span>{lang==='ko'?'두 번째 번역본':'ဒုတိယဘာသာပြန်'}</span><select value={secondaryVersion} onChange={e=>setVersion('secondary',e.target.value)}>{translationOptions(lang)}</select></label>}</div><div className="selector-row"><button className="select-pill book-select" onClick={()=>setShowBooks(true)}>{bookTitle}<ChevronDown size={16}/></button><button className="select-pill" onClick={()=>setChapter(c=>Math.max(1,c-1))}><ChevronLeft size={15}/></button><span className="chapter-label">{lang==='ko'?<>{chapter} <small>{t.chapter}</small></>:<>အခန်းကြီး {chapter}</>}</span><button className="select-pill" onClick={()=>setChapter(c=>Math.min(book.chapters,c+1))}><ChevronRight size={15}/></button></div>
-      <div className="scripture-card" ref={readerCard} onTouchStart={startReaderTouch} onTouchMove={trackReaderTouch} onTouchEnd={finishReaderTouch} onTouchCancel={()=>{readerTouch.current=null;resetReaderDrag(true)}} onClickCapture={suppressReaderSwipeClick} style={{touchAction:'pan-y','--bible-font-size':`${fontSize}pt`,'--bible-secondary-font-size':`${Math.max(9,fontSize-1)}pt`}}><div className="scripture-meta"><span>{bookTitle} · {chapter}</span><span className="version-tag">{versionNames[primaryVersion]}</span></div>{secondaryLoading&&<div className="sample-notice" role="status">{versionNames[secondaryVersion]} · {lang==='ko'?'불러오는 중…':'ဖွင့်နေသည်…'}</div>}{secondaryUnavailable&&<div className="sample-notice" role="alert">{versionNames[secondaryVersion]} · {lang==='ko'?'본문을 열지 못했습니다.':'ကျမ်းစာကို ဖွင့်၍မရပါ။'} <button type="button" className="menu-return-button" onClick={()=>setSecondaryRetry(n=>n+1)}>{lang==='ko'?'다시 시도':'ထပ်ကြိုးစားရန်'}</button></div>}{(bibleLoading?[]:verses).map((v,i)=>{const verseNo=verseNumbers[i]??i+1;const rowNotes=chapterNotes.get(String(verseNo))||[];return <Fragment key={i}><div id={`verse-${String(verseNo).split('-')[0]}`} className={`verse ${isVerseSelected(verseNo)?'verse-selected':''} ${copySelection.includes(String(verseNo))?'verse-copy-selected':''} ${compare?'verse-comparison':''}`} onClick={()=>{if(copyMode){setCopySelection(s=>s.includes(String(verseNo))?s.filter(x=>x!==String(verseNo)):[...s,String(verseNo)]);return}const next=copySelection.includes(String(verseNo))?copySelection.filter(x=>x!==String(verseNo)):[...copySelection,String(verseNo)];setCopySelection(next);setHasSelectedVerse(next.length>0);setSelectedVerse(next.length?next[next.length-1]:verseNo)}}><span className="verse-num">{verseNo}</span><div className="verse-texts"><p data-version={primaryVersion} className={compare?'verse-primary':''} style={{fontSize:`${fontSize}pt`}}><span className={markedKeys.has(passageKey(verseNo))?'verse-ink-highlight':''}>{v}</span></p>{compare&&secondaryChapterVerses.length>0&&<p data-version={secondaryVersion} className="verse-secondary" style={{fontSize:`${Math.max(9,fontSize-1)}pt`}}><span className={markedKeys.has(passageKey(verseNo))?'verse-ink-highlight':''}>{secondaryTexts[i]}</span></p>}{rowNotes.length>0&&<button type="button" className="verse-note-indicator" title={lang==='ko'?'메모 목록':'မှတ်စုများ'} onClick={e=>{e.stopPropagation();openNotesFor([verseNo])}}><NotebookPen size={13}/><span>{lang==='ko'?'메모':'မှတ်စု'} {rowNotes.length}{rowNotes.length===1&&rowNotes[0].verses.length>1?` · ${formatVerseRanges(rowNotes[0].verses)}`:''}</span></button>}</div><button className={bookmarkKeys.has(passageKey(verseNo))?'verse-bookmark active':'verse-bookmark'} onClick={e=>{e.stopPropagation();toggleBookmark(verseNo)}} aria-label="북마크"><Bookmark size={16} fill={bookmarkKeys.has(passageKey(verseNo))?'currentColor':'none'}/></button></div>{i===mcheyneInlineIndex&&mcheyneReaderCompletion}</Fragment>})}{bibleLoading&&<div className="sample-notice">{lang==='ko'?'미얀마어 성경을 불러오는 중입니다…':'ကျမ်းစာကို ဖွင့်နေသည်…'}</div>}{bibleError&&<div className="sample-notice">{bibleError}</div>}{(primaryVersion==='msb'||(compare&&secondaryVersion==='msb'))&&<small style={{display:'block',marginTop:18,fontSize:11,lineHeight:1.5}}>Scripture taken from the MYANMAR STANDARD BIBLE, Copyright © 2012 by Global Bible Initiative, LLC. Used by permission. All rights reserved worldwide.</small>}</div>
+      <div className="scripture-card" ref={readerCard} onTouchStart={startReaderTouch} onTouchMove={trackReaderTouch} onTouchEnd={finishReaderTouch} onTouchCancel={()=>{readerTouch.current=null;resetReaderDrag(true)}} onClickCapture={suppressReaderSwipeClick} style={{touchAction:'pan-y','--bible-font-size':`${fontSize}pt`,'--bible-secondary-font-size':`${Math.max(9,fontSize-1)}pt`}}><div className="scripture-meta"><span>{bookTitle} · {chapter}</span><span className="version-tag">{versionNames[primaryVersion]}</span></div>{secondaryLoading&&<div className="sample-notice" role="status">{versionNames[secondaryVersion]} · {lang==='ko'?'불러오는 중…':'ဖွင့်နေသည်…'}</div>}{secondaryUnavailable&&!bibleError&&<ReaderRecovery lang={lang} bookTitle={bookTitle} version={secondaryVersion} otherVersion={primaryVersion} saved={readerSavedVersions} offline={offline} downloading={offlineDownloading} downloadError={offlineTargets[secondaryVersion]?.code===book.code?offlineError[secondaryVersion]:''} onRetry={()=>setSecondaryRetry(n=>n+1)} onSave={()=>saveReaderBook(secondaryVersion,setSecondaryRetry)} onPause={offlineDownloading===secondaryVersion&&offlineTargets[secondaryVersion]?.scope==='book'&&offlineTargets[secondaryVersion]?.code===book.code?()=>downloadController.current?.abort():null} onChoose={id=>setVersion('secondary',id)} onDisableCompare={toggleCompare}/>}{(bibleLoading?[]:verses).map((v,i)=>{const verseNo=verseNumbers[i]??i+1;const rowNotes=chapterNotes.get(String(verseNo))||[];return <Fragment key={i}><div id={`verse-${String(verseNo).split('-')[0]}`} className={`verse ${isVerseSelected(verseNo)?'verse-selected':''} ${copySelection.includes(String(verseNo))?'verse-copy-selected':''} ${compare?'verse-comparison':''}`} onClick={()=>{if(copyMode){setCopySelection(s=>s.includes(String(verseNo))?s.filter(x=>x!==String(verseNo)):[...s,String(verseNo)]);return}const next=copySelection.includes(String(verseNo))?copySelection.filter(x=>x!==String(verseNo)):[...copySelection,String(verseNo)];setCopySelection(next);setHasSelectedVerse(next.length>0);setSelectedVerse(next.length?next[next.length-1]:verseNo)}}><span className="verse-num">{verseNo}</span><div className="verse-texts"><p data-version={primaryVersion} className={compare?'verse-primary':''} style={{fontSize:`${fontSize}pt`}}><span className={markedKeys.has(passageKey(verseNo))?'verse-ink-highlight':''}>{v}</span></p>{compare&&secondaryChapterVerses.length>0&&<p data-version={secondaryVersion} className="verse-secondary" style={{fontSize:`${Math.max(9,fontSize-1)}pt`}}><span className={markedKeys.has(passageKey(verseNo))?'verse-ink-highlight':''}>{secondaryTexts[i]}</span></p>}{rowNotes.length>0&&<button type="button" className="verse-note-indicator" title={lang==='ko'?'메모 목록':'မှတ်စုများ'} onClick={e=>{e.stopPropagation();openNotesFor([verseNo])}}><NotebookPen size={13}/><span>{lang==='ko'?'메모':'မှတ်စု'} {rowNotes.length}{rowNotes.length===1&&rowNotes[0].verses.length>1?` · ${formatVerseRanges(rowNotes[0].verses)}`:''}</span></button>}</div><button className={bookmarkKeys.has(passageKey(verseNo))?'verse-bookmark active':'verse-bookmark'} onClick={e=>{e.stopPropagation();toggleBookmark(verseNo)}} aria-label="북마크"><Bookmark size={16} fill={bookmarkKeys.has(passageKey(verseNo))?'currentColor':'none'}/></button></div>{i===mcheyneInlineIndex&&mcheyneReaderCompletion}</Fragment>})}{bibleLoading&&<div className="sample-notice">{lang==='ko'?'성경을 불러오는 중입니다…':'ကျမ်းစာကို ဖွင့်နေသည်…'}</div>}{bibleError&&<ReaderRecovery lang={lang} bookTitle={bookTitle} version={primaryVersion} saved={readerSavedVersions} offline={offline} downloading={offlineDownloading} downloadError={offlineTargets[primaryVersion]?.code===book.code?offlineError[primaryVersion]:''} onRetry={()=>setPrimaryRetry(n=>n+1)} onSave={()=>saveReaderBook(primaryVersion,setPrimaryRetry)} onPause={offlineDownloading===primaryVersion&&offlineTargets[primaryVersion]?.scope==='book'&&offlineTargets[primaryVersion]?.code===book.code?()=>downloadController.current?.abort():null} onChoose={id=>{if(compare&&secondaryVersion===id)toggleCompare();setVersion('primary',id)}}/>}{(primaryVersion==='msb'||(compare&&secondaryVersion==='msb'))&&<small style={{display:'block',marginTop:18,fontSize:11,lineHeight:1.5}}>Scripture taken from the MYANMAR STANDARD BIBLE, Copyright © 2012 by Global Bible Initiative, LLC. Used by permission. All rights reserved worldwide.</small>}</div>
       {mcheyneInlineIndex<0&&mcheyneReaderCompletion}
       {!bibleLoading&&!bibleError&&chapterVerses.length>0&&<ChapterCompletion lang={lang} book={book} chapter={chapter} records={currentReadingRecords} year={currentReadingYear} today={todayReadingDate} goal={dailyReadingGoal} order={readingOrder} localBookName={localBookName} onNavigate={navigateToPassage} onToggle={toggleReadingChapter} onTracker={()=>{setHistoryView('tracker');setTab('history')}} persistError={readingProgressError}/>}
       <div ref={verseTail} aria-hidden="true" style={{height:0,overflowAnchor:'none',pointerEvents:'none'}}/>
