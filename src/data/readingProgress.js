@@ -229,3 +229,31 @@ export function currentReadingGoal(records,today,goal,order='canonical'){
   const count=Object.values(records||{}).filter(stamp=>stamp?.slice(0,10)===today).length
   return {count,goal,remaining:Math.max(0,goal-count),next:order==='mcheyne'?null:planUnreadChapters(records||{},1,order,today)[0]||null}
 }
+
+/** Annual statistics use the selected year's unique chapter completion records.
+ * Undated legacy entries count toward Bible progress, not dated activity. */
+export function annualReadingStats(records,year){
+  const counts=readingBookCounts(records)
+  const groupStats=group=>({
+    chapters:group.reduce((n,b)=>n+(counts[b.code]||0),0),
+    total:group.reduce((n,b)=>n+b.chapters,0),
+    finished:group.filter(b=>counts[b.code]===b.chapters).length,
+    books:group.length
+  })
+  const old=groupStats(oldTestament),newer=groupStats(newTestament)
+  const months=Array.from({length:12},(_,i)=>({month:i+1,days:0,chapters:0}))
+  const dated=Object.entries(records||{}).filter(([key,stamp])=>validReadingKeys.has(key)&&stamp&&validTimestamp(stamp,String(year)))
+  const {dates}=indexReadingDates(Object.fromEntries(dated))
+  const days=[...dates.keys()].sort()
+  let longest=0,streak=0,previous=''
+  for(const day of days){
+    const month=months[Number(day.slice(5,7))-1]
+    month.days++
+    month.chapters+=dates.get(day).length
+    streak=previous&&offsetReadingDate(previous,1)===day?streak+1:1
+    longest=Math.max(longest,streak)
+    previous=day
+  }
+  const completed=old.chapters+newer.chapters
+  return {old,newer,months,completed,remaining:bibleChapterTotal-completed,days:days.length,longest,undated:completed-dated.length}
+}

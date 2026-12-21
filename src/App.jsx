@@ -1,4 +1,4 @@
-import { readingProgressKey, readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, toggleAnnualReading, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity, recordReadingRange, readingOrderKey, readingOrders, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal } from './data/readingProgress.js'
+import { readingProgressKey, readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, toggleAnnualReading, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity, recordReadingRange, readingOrderKey, readingOrders, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats } from './data/readingProgress.js'
 import { mcheyneDay, loadMcheyneProgress, mcheynePortionTotal, toggleMcheynePortion, saveMcheyneRecords, mcheyneMonthStats, firstPendingMcheyneDate, nextMcheyneSlot, mcheyneReaderEnd, containsMcheyneVerse } from './data/mcheyne.js'
 import { verseCounts } from './data/verseCounts.generated.js'
 import { useReadingPosition } from './useReadingPosition.js'
@@ -479,10 +479,11 @@ function ReadingGoalCard({lang,annual,records,today,goal,order,onGoalChange,comp
     <small style={{color:'var(--muted)',lineHeight:1.6}}>{required? (ko?'올해 완독하려면 남은 기간 하루 평균 '+required+'장 필요':'ယခုနှစ်အတွင်း အစအဆုံးဖတ်ရန် တစ်နေ့လျှင် ပျမ်းမျှ '+required+' အခန်း ဖတ်ရန်လိုပါသည်။'):(ko?'올해 통독을 완료했습니다.':'ယခုနှစ် ဖတ်ရှုမှု ပြီးစီးပါပြီ။')}</small>
   </section>
 }
-function ReadingCalendar({lang,year,currentYear,today,records,localBookName,onNavigate}){
+function ReadingCalendar({lang,year,currentYear,today,records,localBookName,onNavigate,initialMonth}){
   const ko=lang==='ko'
   const dated=Object.values(records).filter(Boolean).sort()
-  const initial=year===currentYear?today:(dated.at(-1)?.slice(0,10)||year+'-01-01')
+  const monthPrefix=initialMonth?year+'-'+String(initialMonth).padStart(2,'0')+'-':''
+  const initial=monthPrefix?(today.startsWith(monthPrefix)?today:(dated.filter(stamp=>stamp.startsWith(monthPrefix)).at(-1)?.slice(0,10)||monthPrefix+'01')):year===currentYear?today:(dated.at(-1)?.slice(0,10)||year+'-01-01')
   const [month,setMonth]=useState(()=>Number(initial.slice(5,7)))
   const [selected,setSelected]=useState(initial)
   const stats=monthReadingStats(records,year,month)
@@ -521,6 +522,37 @@ function ReadingCalendar({lang,year,currentYear,today,records,localBookName,onNa
       }):<small style={{color:'var(--muted)'}}>{ko?'이 날짜의 통독 기록이 없습니다.':'ဤရက်တွင် ဖတ်ရှုမှုမှတ်တမ်း မရှိပါ။'}</small>}
     </div>
     {stats.unknown>0&&<small style={{color:'var(--muted)',lineHeight:1.6}}>{ko?'날짜 미상인 기존 '+stats.unknown+'장은 연간 통독률에만 포함됩니다.':'ရက်စွဲမသိသော '+stats.unknown+' အခန်းကို နှစ်အလိုက် ဖတ်ရှုမှုစာရင်းတွင်သာ ထည့်တွက်ထားပါသည်။'}</small>}
+  </section>
+}
+
+function ReadingStatistics({lang,year,records,onMonth}){
+  const ko=lang==='ko'
+  const stats=useMemo(()=>annualReadingStats(records,year),[records,year])
+  const peak=Math.max(1,...stats.months.map(m=>m.chapters))
+  const chapterUnit=ko?'장':' အခန်း',dayUnit=ko?'일':' ရက်'
+  const testamentStats=[{id:'OT',label:ko?'구약':'ဓမ္မဟောင်း',data:stats.old},{id:'NT',label:ko?'신약':'ဓမ္မသစ်',data:stats.newer}]
+  const metrics=[{label:ko?'통독한 날짜 수':'ဖတ်ခဲ့သောရက်',value:stats.days+dayUnit},{label:ko?'최장 연속 통독':'အကြာဆုံး ဆက်တိုက်ဖတ်ရှုမှု',value:stats.longest+dayUnit},{label:ko?'남은 장':'ဖတ်ရန်ကျန်သော အခန်း',value:stats.remaining.toLocaleString()+chapterUnit}]
+  return <section aria-label={ko?'연간 통독 통계':'နှစ်အလိုက် ဖတ်ရှုမှုစာရင်းအင်း'} style={{display:'grid',gap:13}}>
+    <div style={{display:'grid',gap:10,border:'1px solid var(--line)',borderRadius:14,background:'var(--surface)',padding:14}}>
+      {testamentStats.map(({id,label,data})=><div key={id} style={{display:'grid',gap:6}}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,flexWrap:'wrap',fontSize:13}}><strong>{label}</strong><strong style={{color:'var(--accent)'}}>{data.chapters} / {data.total}{chapterUnit} · {(data.chapters*100/data.total).toFixed(1)}%</strong></div>
+        <ReadingProgressBar label={label+(ko?' 통독률':' ဖတ်ရှုမှု ရာခိုင်နှုန်း')} value={data.chapters} total={data.total}/>
+        <small style={{color:'var(--muted)',fontSize:11}}>{ko?'완독':'အပြီးဖတ်'} {data.finished} / {data.books}{ko?'권':' အုပ်'}</small>
+      </div>)}
+      <div style={{borderTop:'1px solid var(--line)',paddingTop:12,display:'grid',gap:8}}>
+        {metrics.map(({label,value})=><div key={label} style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,fontSize:13}}><span style={{color:'var(--muted)'}}>{label}</span><strong style={{fontSize:16,textAlign:'end',flexShrink:0}}>{value}</strong></div>)}
+      </div>
+    </div>
+    <div style={{display:'grid',gap:7,border:'1px solid var(--line)',borderRadius:14,background:'var(--surface)',padding:14}}>
+      <h2 style={{fontSize:15,margin:0}}>{ko?year+'년 월별 통독':year+' ခုနှစ် လအလိုက် ဖတ်ရှုမှု'}</h2>
+      <small style={{color:'var(--muted)',lineHeight:1.5}}>{ko?'월을 선택하면 해당 달의 통독 달력을 볼 수 있습니다.':'လကို ရွေးလျှင် ထိုလ၏ ဖတ်ရှုမှု ပြက္ခဒိန်ကို ကြည့်နိုင်ပါသည်။'}</small>
+      <div style={{display:'grid',gap:2}}>
+        {stats.months.map(({month,days,chapters})=><button type="button" key={month} aria-label={(ko?month+'월':month+' လ')+' · '+chapters+chapterUnit+' · '+days+dayUnit+(ko?' 읽음, 달력 열기':' ဖတ်ခဲ့သည်၊ ပြက္ခဒိန်ဖွင့်ရန်')} onClick={()=>onMonth(month)} style={{display:'grid',gridTemplateColumns:'40px minmax(0,1fr) 72px 16px',alignItems:'center',gap:7,minHeight:43,border:0,background:'transparent',color:'var(--text)',font:'inherit',fontSize:12,textAlign:'start',padding:'4px 0'}}>
+          <strong>{ko?month+'월':month+' လ'}</strong><div aria-hidden="true" style={{height:9,background:'var(--surface2)',borderRadius:5,overflow:'hidden'}}><div style={{width:chapters/peak*100+'%',height:'100%',background:'#3179c8',borderRadius:5}}/></div><span style={{textAlign:'end',fontVariantNumeric:'tabular-nums',fontWeight:chapters?700:400,color:chapters?'var(--text)':'var(--muted)'}}>{chapters}{chapterUnit}</span><ChevronRight size={15} style={{color:'var(--muted)'}}/>
+        </button>)}
+      </div>
+      {stats.undated>0&&<small style={{color:'var(--muted)',lineHeight:1.6}}>{ko?'날짜 미상인 기존 '+stats.undated+'장은 월별 통계와 연속 통독일에서 제외됩니다.':'ရက်စွဲမသိသော '+stats.undated+' အခန်းကို လအလိုက်နှင့် ဆက်တိုက်ဖတ်ရှုမှု စာရင်းတွင် မထည့်တွက်ပါ။'}</small>}
+    </div>
   </section>
 }
 
@@ -658,8 +690,9 @@ function ReadingTracker({lang,annual,currentYear,today,goal,order,onOrderChange,
   const ko=lang==='ko'
   const [year,setYear]=useState(currentYear)
   const [trackerView,setTrackerView]=useState('books')
+  const [calendarMonth,setCalendarMonth]=useState(null)
   const [entryOpen,setEntryOpen]=useState(false)
-  useEffect(()=>{setYear(currentYear);setEntryOpen(false)},[currentYear])
+  useEffect(()=>{setYear(currentYear);setEntryOpen(false);setCalendarMonth(null)},[currentYear])
   const years=[...new Set([currentYear,...Object.keys(annual).map(Number).filter(Number.isInteger),...Object.keys(mcheyneProgress).map(Number).filter(Number.isInteger)])].sort((a,b)=>b-a)
   const records=annual[year]||{}
   const completed=new Set(Object.keys(records))
@@ -679,7 +712,7 @@ function ReadingTracker({lang,annual,currentYear,today,goal,order,onOrderChange,
     <section style={{display:'grid',gap:11,border:'1px solid var(--line)',borderRadius:14,background:'var(--surface)',padding:16}}>
       <label style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,fontSize:13,fontWeight:700}}>
         <span>{ko?'통독 연도':'ဖတ်ရှုမှုနှစ်'}</span>
-        <select aria-label={ko?'통독 연도':'ဖတ်ရှုမှုနှစ်'} value={year} onChange={e=>{setYear(Number(e.target.value));setEntryOpen(false)}} style={{minHeight:40,minWidth:108,border:'1px solid var(--line)',borderRadius:9,background:'var(--surface2)',color:'var(--text)',font:'inherit',fontSize:16,padding:'7px 11px'}}>{years.map(y=><option key={y} value={y}>{y}{ko?'년':' ခုနှစ်'}{y===currentYear?(ko?' (올해)':' (ယခုနှစ်)'):''}</option>)}</select>
+        <select aria-label={ko?'통독 연도':'ဖတ်ရှုမှုနှစ်'} value={year} onChange={e=>{setYear(Number(e.target.value));setEntryOpen(false);setCalendarMonth(null)}} style={{minHeight:40,minWidth:108,border:'1px solid var(--line)',borderRadius:9,background:'var(--surface2)',color:'var(--text)',font:'inherit',fontSize:16,padding:'7px 11px'}}>{years.map(y=><option key={y} value={y}>{y}{ko?'년':' ခုနှစ်'}{y===currentYear?(ko?' (올해)':' (ယခုနှစ်)'):''}</option>)}</select>
       </label>
       <div style={{display:'flex',alignItems:'baseline',justifyContent:'space-between',gap:8}}>
         <span style={{fontSize:13,fontWeight:700,color:'var(--muted)'}}>{ko?'전체 통독률':'ဖတ်ရှုပြီးမှု ရာခိုင်နှုန်း'}</span>
@@ -699,9 +732,10 @@ function ReadingTracker({lang,annual,currentYear,today,goal,order,onOrderChange,
     {order==='mcheyne'?<McheynePlan lang={lang} year={year} currentYear={currentYear} today={today} selectedDate={mcheyneDate} onDateChange={onMcheyneDate} records={mcheyneProgress[year]||{}} localBookName={localBookName} onNavigate={onMcheyneNavigate} onToggle={onMcheyneToggle}/>:isCurrent&&<ReadingGoalCard lang={lang} annual={annual} records={records} today={today} goal={goal} order={order} onGoalChange={onGoalChange} completed={completed.size} localBookName={localBookName} onNavigate={onNavigate}/>}
     <div className="option-language-picker" role="group" aria-label={ko?'통독 기록 보기':'ဖတ်ရှုမှုမှတ်တမ်း ကြည့်ရန်'} style={{padding:0}}>
       <button type="button" className={trackerView==='books'?'active':''} aria-pressed={trackerView==='books'} onClick={()=>setTrackerView('books')}>{ko?'성경별 기록':'ကျမ်းစာအုပ်အလိုက်'}</button>
-      <button type="button" className={trackerView==='calendar'?'active':''} aria-pressed={trackerView==='calendar'} onClick={()=>setTrackerView('calendar')}>{ko?'통독 달력':'ဖတ်ရှုမှု ပြက္ခဒိန်'}</button>
+      <button type="button" className={trackerView==='calendar'?'active':''} aria-pressed={trackerView==='calendar'} onClick={()=>{setCalendarMonth(null);setTrackerView('calendar')}}>{ko?'통독 달력':'ပြက္ခဒိန်'}</button>
+      <button type="button" className={trackerView==='stats'?'active':''} aria-pressed={trackerView==='stats'} onClick={()=>setTrackerView('stats')}>{ko?'통독 통계':'စာရင်းအင်း'}</button>
     </div>
-    {trackerView==='calendar'?<ReadingCalendar key={year} lang={lang} year={year} currentYear={currentYear} today={today} records={records} localBookName={localBookName} onNavigate={onNavigate}/>:<>
+    {trackerView==='stats'?<ReadingStatistics lang={lang} year={year} records={records} onMonth={month=>{setCalendarMonth(month);setTrackerView('calendar')}}/>:trackerView==='calendar'?<ReadingCalendar key={year+'-'+(calendarMonth||'default')} lang={lang} year={year} currentYear={currentYear} today={today} records={records} localBookName={localBookName} onNavigate={onNavigate} initialMonth={calendarMonth}/>:<>
     <div style={{display:'grid',gap:7}}>
       <div style={{display:'flex',alignItems:'center',gap:6,minHeight:44,border:'1px solid var(--line)',background:'var(--surface)',borderRadius:10,padding:'0 10px'}}>
         <Search size={17} style={{flexShrink:0,color:'var(--muted)'}}/>

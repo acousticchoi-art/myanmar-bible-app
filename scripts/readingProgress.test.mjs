@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { books } from '../src/data/burmeseBible.js'
-import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal } from '../src/data/readingProgress.js'
+import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats } from '../src/data/readingProgress.js'
 test('a new year never clears prior completion dates',()=>{
   assert.equal(bibleChapterTotal,1189)
   let a=toggleAnnualReading({},'GEN:1',new Date(2026,11,31,23,59,59))
@@ -125,4 +125,24 @@ test('reader daily goal counts only dated chapters and recommends next unfinishe
   stats=currentReadingGoal(records,'2026-12-20',1,'new-testament')
   assert.equal(stats.remaining,0);assert.equal(stats.next.book.code,'MAT');assert.equal(stats.next.start,1)
   assert.equal(currentReadingGoal(records,'2026-12-20',4,'mcheyne').next,null)
+})
+
+test('annual statistics split testament progress and collect only dated activity',()=>{
+  const records={'GEN:1':'2028-01-31T09:30:00','GEN:2':'2028-02-01','GEN:3':'2028-02-01','GEN:4':null,'MAT:1':'2028-02-02','MAT:2':'2028-02-04','JUD:1':'2028-12-31'}
+  const stats=annualReadingStats(records,2028)
+  assert.deepEqual(stats.old,{chapters:4,total:929,finished:0,books:39})
+  assert.deepEqual(stats.newer,{chapters:3,total:260,finished:1,books:27})
+  assert.equal(stats.completed,7);assert.equal(stats.remaining,1182)
+  assert.equal(stats.days,5);assert.equal(stats.longest,3);assert.equal(stats.undated,1)
+  assert.deepEqual(stats.months[0],{month:1,days:1,chapters:1})
+  assert.deepEqual(stats.months[1],{month:2,days:3,chapters:4})
+  assert.deepEqual(stats.months[11],{month:12,days:1,chapters:1})
+  assert.equal(stats.months.length,12)
+})
+test('empty year and leap-day consecutive activity',()=>{
+  const empty=annualReadingStats({},2027)
+  assert.equal(empty.remaining,1189);assert.equal(empty.longest,0);assert.equal(empty.days,0)
+  assert.ok(empty.months.every(m=>m.days===0&&m.chapters===0))
+  const leap=annualReadingStats({'GEN:1':'2028-02-28','GEN:2':'2028-02-29','GEN:3':'2028-03-01'},2028)
+  assert.equal(leap.days,3);assert.equal(leap.longest,3)
 })
