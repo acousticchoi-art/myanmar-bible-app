@@ -1229,3 +1229,25 @@ body{overflow-x:hidden;background:#fff}
 .version-option.unsaved-version:not(.chosen){color:#65738a}
 .version-option:disabled:active{background:#fff}
 @media(max-width:480px){.version-saved-summary{font-size:11px;padding:7px 10px;gap:3px}.version-option .version-option-icons{gap:3px}.version-option .version-option-icons svg{width:14px;height:14px}}
+
+
+/* Recent searches are separate from reading history and remain on this device. */
+.search-query-field{position:relative;min-width:0}
+.search-query-field .search-input{width:100%;margin:0;padding-inline-end:48px}
+.search-query-clear{position:absolute;inset-inline-end:3px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:var(--muted);border-radius:9px;cursor:pointer}
+.search-query-clear:active{background:var(--surface2)}
+.search-history{min-width:0;margin:18px 0 12px}
+.search-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.search-history-head h2{margin:0;font-size:15px;color:var(--text);font-weight:700;overflow-wrap:anywhere}
+.search-history-head>button{min-height:40px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:0 8px;cursor:pointer;flex-shrink:0}
+.search-history-list{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.search-history-row{display:flex;align-items:center;gap:0;min-width:0;border-bottom:1px solid var(--line)}
+.search-history-row:last-child{border-bottom:0}
+.search-history-recall{flex:1;min-width:0;min-height:55px;display:flex;align-items:center;gap:10px;background:transparent;border:0;text-align:start;font:inherit;color:var(--text);padding:8px 12px;cursor:pointer}
+.search-history-recall>svg{color:var(--muted);flex-shrink:0}
+.search-history-recall>span{display:grid;gap:3px;min-width:0;flex:1}
+.search-history-recall strong{font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.search-history-recall small{font-size:11px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.search-history-remove{flex-shrink:0;width:44px;height:44px;background:transparent;border:0;display:grid;place-items:center;color:var(--muted);cursor:pointer}
+.search-history-recall:active,.search-history-remove:active{background:var(--surface2)}
+.search-history button:focus-visible,.search-query-clear:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}

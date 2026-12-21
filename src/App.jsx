@@ -9,6 +9,7 @@ import { normalizeReaderVersions, chooseReaderVersion, toggleReaderComparison } 
 import { hasCompleteOfflineShell } from './data/offlineShell.js'
 import { alignVerses, indexChapterNotes } from './data/reader.js'
 import { normalizeSearch, searchBible, searchVersions, getSearchAvailability, countSearchBooks } from './data/bibleSearch.js'
+import { searchHistoryKey, searchHistoryId, loadSearchHistory, saveSearchHistory, rememberSearch, forgetSearch } from './data/searchHistory.js'
 import { Component, Fragment, lazy, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { books } from './data/burmeseBible'
 import { getSavedBibleCodes, getSavedBibleVersionsForBook } from './data/offlineBible'
@@ -1309,6 +1310,22 @@ export default function App() {
   const [searchBusy,setSearchBusy]=useState(false)
   const [searchReferenceError,setSearchReferenceError]=useState('')
   const [searchScope,setSearchScope]=useState('auto')
+  const [recentSearches,setRecentSearches]=useState(()=>loadSearchHistory())
+  const [searchHistoryError,setSearchHistoryError]=useState(false)
+  useEffect(()=>{
+    const sync=event=>{
+      if(event.key===searchHistoryKey||event.key===null){setRecentSearches(loadSearchHistory());setSearchHistoryError(false)}
+    }
+    window.addEventListener('storage',sync)
+    return ()=>window.removeEventListener('storage',sync)
+  },[])
+  const updateRecentSearches=change=>{
+    // Re-read persistent data before a new edit unless storage already failed
+    // in this session; in that case keep the usable in-memory list.
+    const next=change(searchHistoryError?recentSearches:loadSearchHistory())
+    setRecentSearches(next)
+    setSearchHistoryError(!saveSearchHistory(next))
+  }
   const [saveData,setSaveData]=useState(()=>localStorage.getItem('kyanza-search-saved')==='1')
   const changeSaving=value=>{
     setSaveData(value)
@@ -1323,7 +1340,9 @@ export default function App() {
     return ()=>{window.removeEventListener('online',sync);window.removeEventListener('offline',sync)}
   },[])
   const [searchBookScope,setSearchBookScope]=useState('all')
-  const searchTargetBooks=selectOfflineBooks(books,searchBookScope,book.code)
+  const [searchBookCode,setSearchBookCode]=useState(null)
+  const searchTargetBook=books.find(item=>item.code===searchBookCode)||book
+  const searchTargetBooks=selectOfflineBooks(books,searchBookScope,searchTargetBook.code)
   const selectedSearchVersions=searchVersions(search,primaryVersion,searchScope)
   const searchVersionCount=selectedSearchVersions.length
   const searchSavedOnly=saveData||offline
@@ -1796,6 +1815,14 @@ export default function App() {
     setSearchBusy(false)
     setSearchReport(report=>report?.groups.length?report:null)
   }
+  const clearSearchInput=()=>{
+    setSearch('');setSearchReport(null);setSearchReferenceError('');setSearchOffsets({})
+  }
+  const recallSearch=entry=>{
+    setSearch(entry.query);setSearchScope(entry.version);setSearchBookScope(entry.range);setSearchBookCode(entry.code)
+    setSearchReport(null);setSearchReferenceError('');setSearchOffsets({})
+  }
+  const rememberRecentSearch=entry=>updateRecentSearches(items=>rememberSearch(items,entry))
   const runBibleSearch=async event=>{
     event.preventDefault()
     const query=search.trim()
@@ -1803,8 +1830,12 @@ export default function App() {
     const referenceVersion=searchScope==='auto'||searchScope==='all'?primaryVersion:searchScope
     const reference=parsePassageReference(query,referenceVersion)
     setSearchReferenceError('')
-    if(!reference.error){setSearchReport(null);navigateToPassage(reference.book,reference.chapter,reference.verse,referenceVersion);return}
+    if(!reference.error){
+      rememberRecentSearch({query,kind:'reference',version:referenceVersion,range:'all'})
+      setSearchReport(null);navigateToPassage(reference.book,reference.chapter,reference.verse,referenceVersion);return
+    }
     if(reference.error!=='format'){setSearchReport(null);setSearchReferenceError(reference.error);return}
+    rememberRecentSearch({query,kind:'text',version:searchScope==='all'?'all':selectedSearchVersions[0],range:searchBookScope,code:searchTargetBook.code})
     const controller=new AbortController()
     searchController.current=controller
     setSearchBusy(true);setSearchReport(null);setSearchOffsets({})
@@ -2008,7 +2039,10 @@ export default function App() {
     </section> : tab==='search' ? <section className="reader">
       <div className="reader-heading search-page-heading"><div><span className="eyebrow">{t.search}</span><h1>{t.searchTitle}</h1></div><button className="menu-return-button" onClick={()=>setTab('read')}><BookOpen size={17}/><span>{lang==='ko'?'성경으로 돌아가기':'ကျမ်းစာသို့ ပြန်သွားရန်'}</span></button></div>
       <form onSubmit={runBibleSearch} style={{display:'grid',gap:10,marginBottom:16}}>
-        <input className="search-input" placeholder={lang==='ko'?'본문 검색 또는 요 3:16':'စကားလုံး သို့မဟုတ် ယောဟန် ၃:၁၆'} value={search} disabled={searchBusy} onChange={e=>{setSearch(e.target.value);setSearchReport(null);setSearchReferenceError('')}}/>
+        <div className="search-query-field">
+          <input className="search-input" aria-label={lang==='ko'?'성경 검색어':'ကျမ်းစာ ရှာဖွေမည့် စကားလုံး'} placeholder={lang==='ko'?'본문 검색 또는 요 3:16':'စကားလုံး သို့မဟုတ် ယောဟန် ၃:၁၆'} value={search} disabled={searchBusy} autoComplete="off" enterKeyHint="search" onChange={e=>{setSearch(e.target.value);setSearchReport(null);setSearchReferenceError('')}}/>
+          {search&&!searchBusy&&<button type="button" onClick={clearSearchInput} aria-label={lang==='ko'?'검색어 지우기':'ရှာဖွေစကားလုံး ဖျက်ရန်'} className="search-query-clear"><X size={18}/></button>}
+        </div>
         {searchReferenceError&&<p role="alert" style={{margin:0,fontSize:13,color:'#b42318'}}>{passageError(searchReferenceError,lang)}</p>}
         <label className="version-picker">
           <span>{lang==='ko'?'검색할 역본':'ရှာဖွေမည့် ဘာသာပြန်ကျမ်း'}</span>
@@ -2020,13 +2054,19 @@ export default function App() {
         </label>
         <label className="version-picker">
           <span>{lang==='ko'?'본문 검색 범위':'ကျမ်းစာ ရှာဖွေမည့် အပိုင်း'}</span>
-          <select disabled={searchBusy} value={searchBookScope} onChange={e=>{setSearchBookScope(e.target.value);setSearchReport(null)}} style={{fontSize:14}}>
+          <select disabled={searchBusy} value={searchBookScope} onChange={e=>{setSearchBookScope(e.target.value);setSearchBookCode(null);setSearchReport(null)}} style={{fontSize:14}}>
             <option value="all">{lang==='ko'?'성경 전체':'ကျမ်းစာ အားလုံး'}</option>
             <option value="OT">{lang==='ko'?'구약':'ဓမ္မဟောင်း'}</option>
             <option value="NT">{lang==='ko'?'신약':'ဓမ္မသစ်'}</option>
-            <option value="book">{lang==='ko'?'현재 책':'လက်ရှိကျမ်း'} · {localBookName(book)}</option>
+            <option value="book">{lang==='ko'?'한 권 선택':'ကျမ်းတစ်အုပ် ရွေးရန်'}</option>
           </select>
         </label>
+        {searchBookScope==='book'&&<label className="version-picker">
+          <span>{lang==='ko'?'검색할 성경책':'ရှာဖွေမည့် ကျမ်းအုပ်'}</span>
+          <select disabled={searchBusy} value={searchTargetBook.code} onChange={e=>{setSearchBookCode(e.target.value);setSearchReport(null)}} style={{fontSize:14}}>
+            {['OT','NT'].map(id=><optgroup key={id} label={id==='OT'?(lang==='ko'?'구약':'ဓမ္မဟောင်း'):(lang==='ko'?'신약':'ဓမ္မသစ်')}>{testamentBooks[id].map(item=><option key={item.code} value={item.code}>{localBookName(item)}</option>)}</optgroup>)}
+          </select>
+        </label>}
         <label style={{display:'flex',gap:8,alignItems:'center',fontSize:14,minHeight:36}}>
           <input type="checkbox" checked={saveData||offline} disabled={searchBusy||offline} onChange={e=>changeSaving(e.target.checked)}/>
           {offline?(lang==='ko'?'오프라인 · 저장된 책만 검색':'အော့ဖ်လိုင်း · သိမ်းပြီးသောကျမ်းများသာ ရှာမည်'):(lang==='ko'?'데이터 절약 · 저장된 책만 검색':'ဒေတာချွေတာရန် · သိမ်းပြီးသောကျမ်းများသာ ရှာမည်')}
@@ -2042,6 +2082,24 @@ export default function App() {
         </div>}
         <button className="menu-return-button" type="submit" disabled={searchBusy||!search.trim()} style={{justifyContent:'center',minHeight:44}}><Search size={18}/>{t.search}</button>
       </form>
+      {searchHistoryError&&<p role="status" className="sample-notice">{lang==='ko'?'검색 기록을 기기에 저장하거나 삭제하지 못했습니다.':'ရှာဖွေမှုမှတ်တမ်းကို စက်တွင် သိမ်းရန် သို့မဟုတ် ဖျက်ရန် မအောင်မြင်ပါ။'}</p>}
+      {!searchBusy&&!searchReport&&recentSearches.length>0&&<section className="search-history" aria-label={lang==='ko'?'최근 검색':'မကြာမီက ရှာဖွေမှုများ'}>
+        <div className="search-history-head">
+          <h2>{lang==='ko'?'최근 검색':'မကြာမီက ရှာဖွေမှုများ'}</h2>
+          <button type="button" onClick={()=>{if(window.confirm(lang==='ko'?'최근 검색 기록을 모두 지울까요?':'ရှာဖွေမှုမှတ်တမ်း အားလုံး ဖျက်မလား။'))updateRecentSearches(()=>[])}}>{lang==='ko'?'전체 삭제':'အားလုံး ဖျက်ရန်'}</button>
+        </div>
+        <div className="search-history-list">{recentSearches.map(entry=>{
+          const id=searchHistoryId(entry)
+          const version=entry.version==='all'?(lang==='ko'?'전체 역본':'ဘာသာပြန်ကျမ်းအားလုံး'):versionNames[entry.version]
+          const range=entry.kind==='reference'?(lang==='ko'?'구절 이동':'ကျမ်းပိုဒ်သို့ သွားရန်'):entry.range==='book'?localBookName(books.find(item=>item.code===entry.code)):entry.range==='OT'?(lang==='ko'?'구약':'ဓမ္မဟောင်း'):entry.range==='NT'?(lang==='ko'?'신약':'ဓမ္မသစ်'):(lang==='ko'?'성경 전체':'ကျမ်းစာ အားလုံး')
+          return <div key={id} className="search-history-row">
+            <button type="button" className="search-history-recall" onClick={()=>recallSearch(entry)} aria-label={(lang==='ko'?'검색 조건 불러오기: ':'ရှာဖွေမှု ပြန်ရွေးရန်: ')+entry.query+' · '+version+' · '+range}>
+              <Search size={17} aria-hidden="true"/><span><strong>{entry.query}</strong><small>{version} · {range}</small></span>
+            </button>
+            <button type="button" className="search-history-remove" onClick={()=>updateRecentSearches(items=>forgetSearch(items,id))} aria-label={(lang==='ko'?'검색 기록 삭제: ':'ရှာဖွေမှုမှတ်တမ်း ဖျက်ရန်: ')+entry.query+' · '+version+' · '+range}><X size={17}/></button>
+          </div>
+        })}</div>
+      </section>}
       {searchBusy&&<div className="sample-notice" role="status"><p>{lang==='ko'?'성경 본문 검색 중':'ကျမ်းစာတွင် ရှာဖွေနေသည်'}{searchCoverage!=null?` · ${searchReport?.progress||0}/${searchCoverage}`:''}</p><progress {...(searchCoverage!=null?{value:searchReport?.progress||0,max:Math.max(1,searchCoverage)}:{})} style={{width:'100%'}}/><button type="button" className="menu-return-button" onClick={cancelSearch}>{lang==='ko'?'취소':'ပယ်ဖျက်ရန်'}</button></div>}
       {searchReport&&<div>
         <p role="status" style={{fontWeight:650}}>{lang==='ko'?'검색 결과':'ရှာဖွေမှုရလဒ်'} · {searchReport.groups.reduce((n,g)=>n+g.total,0).toLocaleString()} {lang==='ko'?'건':'ခု'} <small style={{color:'var(--muted)'}}>({searchReport.completed}/{reportVersionCount} {lang==='ko'?'역본 검색':'ဘာသာပြန် ရှာပြီး'})</small></p>
