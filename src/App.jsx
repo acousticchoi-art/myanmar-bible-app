@@ -1,3 +1,4 @@
+import {matchingComparisonEntries} from './data/inspectPassages.js'
 import {refs as hymnLinks} from './data/hymnLinks.js'
 import {Course,Years,Missed,OfflineReview} from './ReadingCourses.jsx'
 import './readerTools.css'
@@ -256,17 +257,7 @@ const selectedVerseNumbers=values=>[...new Set(values.flatMap(value=>{
   return Array.from({length:last-first+1},(_,i)=>first+i)
 }))].sort((a,b)=>a-b)
 
-function matchingComparisonEntries(entries,requested){
-  const found=new Set()
-  const matches=entries.filter(item=>{
-    const [start,end=start]=String(item.number).split(/[-~]/).map(Number)
-    if(!Number.isInteger(start)||!Number.isInteger(end)||end<start)return false
-    const overlap=requested.filter(n=>n>=start&&n<=end)
-    overlap.forEach(n=>found.add(n))
-    return overlap.length>0
-  })
-  return {matches,missing:requested.filter(n=>!found.has(n))}
-}
+
 
 const comparisonButtonStyle={minWidth:0,minHeight:48,border:'1px solid var(--line)',borderRadius:10,background:'var(--surface2)',color:'var(--text)',font:'inherit',fontSize:11,fontWeight:650,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:3,padding:'5px 2px',lineHeight:1.35,textAlign:'center',overflowWrap:'anywhere'}
 

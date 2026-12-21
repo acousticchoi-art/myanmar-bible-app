@@ -2,7 +2,10 @@ import {useEffect,useRef,useState} from 'react'
 import {books} from './data/bookMetadata.js'
 import {folderKey,readExtra,validFolders} from './data/readerTools.js'
 import {useScreenHold} from './ReaderExtras.jsx'
-import {useReaderBook} from './useReaderBook.js'
+import {readOfflineBible} from './data/offlineBible.js'
+import {downloadBible} from './data/downloadBible.js'
+import {inspectPassages} from './data/inspectPassages.js'
+import {bookLoaders,useReaderBook} from './useReaderBook.js'
 import {refs} from './data/hymnLinks.js'
 const lookup=Object.fromEntries(books.map(b=>[b.code,b]))
 const words=`아담|အာဒံ|GEN|2|19
@@ -58,18 +61,82 @@ const words=`아담|အာဒံ|GEN|2|19
 고린도|ကောရိန္သု|ACT|18|1
 에베소|ဧဖက်|ACT|19|1
 로마|ရောမ|ACT|28|16`.split('\n').map(x=>x.split('|'))
+function SermonOffline({folder,ko,match,label,name}){
+  const [report,update]=useState(null)
+  const [progress,status]=useState('')
+  const [playing,play]=useState(false)
+  const [working,busy]=useState(false)
+  const pending=useRef(null)
+  const t=(a,b)=>ko?a:b
+  const edition=v=>v==='ko'?'개역개정':'Judson'
+  useEffect(()=>()=>pending.current?.abort(),[])
+  async function check(save){
+    if(pending.current)return
+    const controller=new AbortController()
+    pending.current=controller
+    const {signal}=controller
+    busy(true)
+    status(t('기기 저장본 확인 중…','စက်တွင် သိမ်းထားသောကျမ်းများကို စစ်ဆေးနေသည်…'))
+    let failed=false
+    try{
+      const inspect=()=>inspectPassages(folder.items,readOfflineBible,signal)
+      let next=await inspect()
+      if(save&&next.missing.length){
+        let count=0
+        for(const {version,code} of next.missing){
+          if(signal.aborted)throw signal.reason
+          status(t('저장 중','သိမ်းနေသည်')+' '+(++count)+'/'+next.missing.length+' · '+edition(version)+' '+name(lookup[code]))
+          try{
+            await downloadBible({version,books:[lookup[code]],load:bookLoaders[version],signal,
+              getSavedCodes:async()=>new Set(),onProgress:()=>{}})
+          }catch{failed=true;break}
+        }
+        next=await inspect()
+      }
+      if(signal.aborted)throw signal.reason
+      update(next)
+      status(failed&&!next.ready?t('저장이 중단됐어요. 연결과 저장 공간을 확인한 뒤 이어받으세요.','အင်တာနက်နှင့် နေရာလွတ်ကို စစ်ပြီး ဆက်လက်သိမ်းပါ။'):'')
+    }catch{
+      update(null)
+      status(signal.aborted?t('일시정지 · 다시 점검하면 이어받을 수 있어요.','ခေတ္တရပ်ထားသည်။ ပြန်စစ်ပြီး ဆက်သိမ်းနိုင်ပါသည်။'):t('기기 저장소를 확인할 수 없습니다.','စက်တွင် သိမ်းထားသော အချက်အလက်ကို စစ်မရပါ။'))
+    }finally{
+      pending.current=null
+      busy(false)
+    }
+  }
+  return <div style={{display:'grid',gap:8}}>
+    <div className="ky-wrap">
+      {working?<button onClick={()=>pending.current?.abort()}>{t('일시정지','ခေတ္တရပ်ရန်')}</button>:<button onClick={()=>check(false)}>{t('오프라인 점검','အော့ဖ်လိုင်း စစ်ဆေးရန်')}</button>}
+      {!working&&report?.ready&&<button onClick={()=>play(true)}>▶ {t('저장본으로 설교','သိမ်းထားသောကျမ်းဖြင့် ဟောရန်')}</button>}
+    </div>
+    {progress&&<small role="status">{progress}</small>}
+    {!working&&report&&<>
+      <strong role="status">{report.ready?t('두 역본의 모든 선택 구절 확인 완료','ကျမ်းနှစ်မျိုးလုံးတွင် အငယ်အားလုံး ရှိပါသည်။'):t('저장된 책 · 역본별 집계','သိမ်းထားသော ကျမ်းစာအုပ်များ')} · {report.total-report.missing.length}/{report.total}</strong>
+      {report.missing.length>0&&<>
+        <small>{report.missing.map(x=>edition(x.version)+' '+name(lookup[x.code])).join(' · ')}</small>
+        <button onClick={()=>check(true)}>{t('빠진 책만 저장','မရှိသေးသော ကျမ်းစာအုပ်များသာ သိမ်းရန်')} ({report.missing.length})</button>
+      </>}
+      {report.gaps.map(g=><small key={g.i+g.version}>{label(folder.items[g.i])} · {edition(g.version)} · {t('없는 절','မပါသော အခန်းငယ်')} {g.verses.join(', ')}</small>)}
+    </>}
+    {playing&&<Present folder={folder} start={0} ko={ko} match={match} label={label} cached={report.rows} exit={()=>play(false)}/>}
+  </div>
+}
+
 function Passage({entry,version,match,ko}){
   const [retry,set]=useState(0)
   const result=useReaderBook(lookup[entry.code],version,retry)
   if(!result)return <p role="status">…</p>
   if(result.error)return <button onClick={()=>set(retry+1)}>{version==='ko'?'개역개정':'Judson'} · {ko?'다시 시도':'ထပ်ကြိုးစားရန်'}</button>
   const {matches,missing}=match(result.data.chapters[entry.chapter]||[],entry.verses)
+  return <PassageText matches={matches} missing={missing} ko={ko} version={version}/>
+}
+function PassageText({matches,missing=[],ko,version}){
   return <article lang={version==='ko'?'ko':'my'}><small>{version==='ko'?'개역개정':'Judson'}</small>
     {matches.map(row=><p key={row.number}><sup>{row.number}</sup> {row.text}</p>)}
     {!!missing.length&&<small>{ko?'해당 역본에 없는 절':'မရှိသော အငယ်'} · {missing.join(', ')}</small>}
   </article>
 }
-function Present({folder,start,ko,match,label,exit}){
+function Present({folder,start,ko,match,label,exit,cached}){
   const [i,go]=useState(start)
   const [size,resize]=useState(21)
   const hold=useScreenHold(true,true)
@@ -86,8 +153,8 @@ function Present({folder,start,ko,match,label,exit}){
     <div className="ky-wrap"><button autoFocus onClick={exit}>{ko?'종료':'ပိတ်ရန်'} ×</button><strong>{folder.title}</strong>
       <button onClick={()=>resize(Math.max(15,size-2))}>A−</button><button onClick={()=>resize(Math.min(42,size+2))}>A+</button></div>
     <div ref={scroller} style={{overflowY:'auto',overscrollBehavior:'contain',fontSize:size,lineHeight:1.85,flex:1}}>
-      <strong>{label(entry)}</strong>
-      {['ko','my'].map(v=><Passage key={i+v} version={v} entry={entry} ko={ko} match={match}/>)}
+      <strong>{label(entry)}</strong>{cached&&<small> · {ko?'기기 저장본':'စက်တွင် သိမ်းထားသောကျမ်း'}</small>}
+      {['ko','my'].map(v=>cached?<PassageText key={i+v} version={v} matches={cached[i][v]} ko={ko}/>:<Passage key={i+v} version={v} entry={entry} ko={ko} match={match}/>)}
     </div>
     {(!hold.supported||hold.state==='failed')&&<small>{ko?'화면 켜짐 유지 불가':'မျက်နှာပြင် ဆက်ဖွင့်မရပါ'}</small>}
     <div className="ky-wrap"><button disabled={!i} onClick={()=>move(-1)}>‹ {ko?'이전':'ရှေ့'}</button><span>{i+1} / {folder.items.length}</span><button disabled={i===folder.items.length-1} onClick={()=>move(1)}>{ko?'다음':'နောက်'} ›</button></div>
@@ -122,6 +189,7 @@ export default function Ministry({ko,selection,name,match,format,navigate,hymn,b
       {selection&&<div className="ky-wrap"><strong>{label(selection)}</strong>
         <button onClick={()=>previewing(true)}>▶ {t('설교 미리보기','ကြိုတင်ကြည့်ရန်')}</button>
       </div>}
+      {selection&&!folder?.items.length&&<SermonOffline key={'picked'+label(selection)} folder={{title:label(selection),items:[selection]}} ko={ko} match={match} label={label} name={name}/>}
       {preview&&selection&&<Present folder={{title:label(selection),items:[selection]}} start={0} ko={ko} match={match} label={label} exit={()=>previewing(false)}/>}
       <form className="ky-wrap" onSubmit={e=>{e.preventDefault();if(title.trim()&&save([...folders,{title:title.trim(),items:selection?[selection]:[]}])){index(folders.length);type('')}}}>
         <input maxLength={100} placeholder={t('설교 제목','တရားဟောချက် ခေါင်းစဉ်')} value={title} onChange={e=>type(e.target.value)}/>
@@ -133,13 +201,14 @@ export default function Ministry({ko,selection,name,match,format,navigate,hymn,b
         <button disabled={!folder.items.length} onClick={()=>show(0)}>▶ {t('설교 시작','စတင်ရန်')}</button>
         <button onClick={()=>{if(window.confirm(folder.title+' · '+t('폴더를 삭제할까요?','ဖျက်မလား။'))&&save(folders.filter((_,i)=>i!==idx)))index(0)}}>{t('폴더 삭제','ဖျက်ရန်')}</button></div>
       </>}
+      {!!folder?.items.length&&<SermonOffline key={idx+':'+JSON.stringify(folder.items)} folder={folder} ko={ko} match={match} label={label} name={name}/>}
       <small role="status">{message}</small>
       {folder?.items.map((p,i)=><div className="ky-wrap" key={i}>
         <button style={{flex:1}} onClick={()=>show(i)}>{label(p)}</button>
         <button disabled={!i} onClick={()=>move(i,-1)}>↑</button><button disabled={i===folder.items.length-1} onClick={()=>move(i,1)}>↓</button>
         <button aria-label={t('본문 제거','ဖယ်ရှားရန်')} onClick={()=>{if(window.confirm(label(p)+' · '+t('제거할까요?','ဖယ်မလား။')))change(folder.items.filter((_,n)=>n!==i))}}>×</button>
       </div>)}
-      <p>{t('본문에서 절을 선택한 뒤 설교에 담으세요. 오프라인 설교 전에는 개역개정과 저드슨을 저장하세요.','အခန်းငယ်များကို ရွေးပြီး တရားဟောချက်ထဲ ထည့်ပါ။ အင်တာနက်မရှိချိန်အတွက် ကိုရီးယားနှင့် ယုဒသန်ကျမ်းကို ကြိုသိမ်းပါ။')}</p>
+      <p>{t('본문에서 절을 선택한 뒤 설교에 담으세요. 오프라인 점검 후 빠진 책만 저장할 수 있어요.','အခန်းငယ်များကို ရွေးပြီး တရားဟောချက်ထဲ ထည့်ပါ။ အော့ဖ်လိုင်း စစ်ဆေးပြီး လိုအပ်သော ကျမ်းစာအုပ်များကိုသာ သိမ်းနိုင်ပါသည်။')}</p>
       <button onClick={()=>navigate(book,chapter,selection?.verses[0]||1)}>{t('본문으로','ကျမ်းစာသို့')}</button>
       {start!==null&&folder&&<Present folder={folder} start={start} ko={ko} match={match} label={label} exit={()=>show(null)}/>}
     </>}
