@@ -730,7 +730,7 @@ function ReadingTracker({lang,annual,currentYear,today,goal,order,onOrderChange,
     </section>
     {isCurrent&&entryOpen&&<ReadingEntryForm key={currentYear} lang={lang} annual={annual} today={today} viewBook={viewBook} viewChapter={viewChapter} localBookName={localBookName} onSave={onRecord} onClose={()=>setEntryOpen(false)}/>}
     {order==='mcheyne'?<McheynePlan lang={lang} year={year} currentYear={currentYear} today={today} selectedDate={mcheyneDate} onDateChange={onMcheyneDate} records={mcheyneProgress[year]||{}} localBookName={localBookName} onNavigate={onMcheyneNavigate} onToggle={onMcheyneToggle}/>:isCurrent&&<ReadingGoalCard lang={lang} annual={annual} records={records} today={today} goal={goal} order={order} onGoalChange={onGoalChange} completed={completed.size} localBookName={localBookName} onNavigate={onNavigate}/>}
-    <div className="option-language-picker" role="group" aria-label={ko?'통독 기록 보기':'ဖတ်ရှုမှုမှတ်တမ်း ကြည့်ရန်'} style={{padding:0}}>
+    <div className="option-language-picker" role="group" aria-label={ko?'통독 기록 보기':'ဖတ်ရှုမှုမှတ်တမ်း ကြည့်ရန်'} style={{padding:0,gridTemplateColumns:'repeat(3,minmax(0,1fr))'}}>
       <button type="button" className={trackerView==='books'?'active':''} aria-pressed={trackerView==='books'} onClick={()=>setTrackerView('books')}>{ko?'성경별 기록':'ကျမ်းစာအုပ်အလိုက်'}</button>
       <button type="button" className={trackerView==='calendar'?'active':''} aria-pressed={trackerView==='calendar'} onClick={()=>{setCalendarMonth(null);setTrackerView('calendar')}}>{ko?'통독 달력':'ပြက္ခဒိန်'}</button>
       <button type="button" className={trackerView==='stats'?'active':''} aria-pressed={trackerView==='stats'} onClick={()=>setTrackerView('stats')}>{ko?'통독 통계':'စာရင်းအင်း'}</button>
