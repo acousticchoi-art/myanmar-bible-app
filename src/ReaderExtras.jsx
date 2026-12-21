@@ -119,15 +119,18 @@ export function VerseImage({ko,target,match,reference,myName}){
     try{await navigator.share({files:[preview.file]})}
     catch(e){if(e.name!=='AbortError')say(pick('이미지를 저장해서 공유해 주세요.','ပုံကို သိမ်းပြီး မျှဝေပါ။'))}
   }
-  return <div style={{display:'grid',gap:8}}>
+  return <div style={{display:'grid',minWidth:0,gap:8,overflowAnchor:'none'}}>
     {!preview?<button className="menu-return-button" disabled={busy||!korean||!judson} onClick={()=>prepare()}>{korean?.error||judson?.error?pick('카드 다시 불러오기','ထပ်ကြိုးစားရန်'):busy||!korean||!judson?'…':pick('한·미얀마 말씀 카드 만들기','ကိုရီးယားနှင့် မြန်မာ ကျမ်းပိုဒ်ပုံ ဖန်တီးရန်')}</button>:<>
-      <img style={{width:'100%',borderRadius:12}} alt={target.book.ko+' · '+myName+' '+reference} src={preview.url}/>
-      <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+      <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
         <button className="menu-return-button" disabled={busy} onClick={()=>prepare(!preview.myFirst)}>{busy?'…':preview.myFirst?pick('한국어 먼저','ကိုရီးယားစာ အပေါ်တင်ရန်'):pick('미얀마어 먼저','မြန်မာစာ အပေါ်တင်ရန်')}</button>
         {navigator.share&&navigator.canShare?.({files:[preview.file]})&&<button className="menu-return-button" onClick={share}>{pick('공유','မျှဝေရန်')}</button>}
         <a className="menu-return-button" href={preview.url} download={preview.file.name}>{pick('이미지 저장','ပုံသိမ်းရန်')}</a>
         <button className="menu-return-button" disabled={busy} onClick={()=>{setPreview(null);say('')}}>{pick('접기','ခေါက်ရန်')}</button>
       </div>
+      <img key={preview.url} onLoad={event=>{
+        const panel=event.currentTarget.parentElement?.parentElement
+        if(panel?.closest('[role="dialog"]'))panel.scrollTop=0
+      }} style={{width:'100%',borderRadius:12}} alt={target.book.ko+' · '+myName+' '+reference} src={preview.url}/>
     </>}
     {message&&<small role="status">{message}</small>}
   </div>
