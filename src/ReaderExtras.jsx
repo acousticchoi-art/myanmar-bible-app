@@ -106,7 +106,13 @@ export function VerseImage({ko,target,match,reference,myName,versionName}){
   const result=useReaderBook(book,version,retry)
   useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url)},[preview])
   const pick=(a,b)=>ko?a:b
-  async function prepare(){
+  useEffect(()=>{
+    if(!result?.data)return
+    let cancelled=false
+    prepare(()=>cancelled)
+    return ()=>{cancelled=true}
+  },[result?.data,retry])
+  async function prepare(cancelled=()=>false){
     if(result?.error){again(retry+1);say('');return}
     working(true)
     say('')
@@ -117,22 +123,22 @@ export function VerseImage({ko,target,match,reference,myName,versionName}){
       if(missing.length||!matches.length||matches.some(v=>!v.text?.trim()))throw Error('missing')
       const body=matches.map(v=>v.number+'  '+v.text.trim()).join('\n')
       const blob=await renderCard({label,body,my,version})
+      if(cancelled())return
       const file=new File([blob],'Kyansar-'+target.book.code+'-'+target.chapter+'-'+target.verses.join('_').slice(0,55)+'-'+version+'.png',{type:'image/png'})
       setPreview({url:URL.createObjectURL(blob),file})
     }catch(e){
       say(e.message==='length'?pick('절을 더 적게 선택해 주세요.','ကျမ်းပိုဒ် အနည်းငယ်သာ ရွေးပါ။'):pick('선택한 절을 이 역본에서 모두 찾을 수 없습니다.','ရွေးထားသော ကျမ်းပိုဒ်အားလုံးကို ဤဘာသာပြန်ကျမ်းတွင် မတွေ့ပါ။'))
-    }finally{working(false)}
+    }finally{if(!cancelled())working(false)}
   }
   async function share(){
     try{await navigator.share({files:[preview.file]})}
     catch(e){if(e.name!=='AbortError')say(pick('이미지를 저장해서 공유해 주세요.','ပုံကို သိမ်းပြီး မျှဝေပါ။'))}
   }
   return <div style={{display:'grid',minWidth:0,gap:8,overflowAnchor:'none'}}>
-    {!preview?<button className="menu-return-button" disabled={busy||!result} onClick={()=>prepare()}>{result?.error?pick('카드 다시 불러오기','ထပ်ကြိုးစားရန်'):busy||!result?'…':pick('말씀 카드 만들기','ကျမ်းပိုဒ်ပုံ ဖန်တီးရန်')+' · '+versionName}</button>:<>
+    {!preview?<button className="menu-return-button" disabled={busy||!result} onClick={()=>prepare()}>{result?.error?pick('카드 다시 불러오기','ထပ်ကြိုးစားရန်'):busy||!result?pick('카드 만드는 중…','ပုံဖန်တီးနေသည်…'):pick('다시 시도','ထပ်ကြိုးစားရန်')}</button>:<>
       <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
         {navigator.share&&navigator.canShare?.({files:[preview.file]})&&<button className="menu-return-button" onClick={share}>{pick('공유','မျှဝေရန်')}</button>}
         <a className="menu-return-button" href={preview.url} download={preview.file.name}>{pick('이미지 저장','ပုံသိမ်းရန်')}</a>
-        <button className="menu-return-button" disabled={busy} onClick={()=>{setPreview(null);say('')}}>{pick('접기','ခေါက်ရန်')}</button>
       </div>
       <img key={preview.url} onLoad={event=>{
         const panel=event.currentTarget.parentElement?.parentElement

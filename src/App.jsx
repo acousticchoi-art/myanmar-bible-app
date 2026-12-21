@@ -177,7 +177,7 @@ function OriginalLanguageDialog({target,lang,onClose}){
   },[code,entryAttempt])
   const buttonStyle={border:'1px solid var(--line)',borderRadius:9,background:'var(--surface2)',color:'var(--text)',font:'inherit',padding:'9px 12px',cursor:'pointer'}
   return <div role="presentation" onClick={onClose} style={{position:'fixed',inset:0,zIndex:115,background:'rgba(20,24,30,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:12}}>
-    <div role="dialog" aria-modal="true" aria-label={ko?'원어 분석':'မူရင်းကျမ်းစာ လေ့လာရန်'} onClick={e=>e.stopPropagation()} style={{width:'min(100%,620px)',height:'min(88dvh,820px)',maxHeight:'88dvh',minHeight:0,overflow:'hidden',background:'var(--surface)',color:'var(--text)',borderRadius:18,padding:14,display:'flex',flexDirection:'column',gap:10}}>
+    <div role="dialog" aria-modal="true" aria-label={ko?'원어 분석':'မူရင်းကျမ်းစာ လေ့လာရန်'} onClick={e=>e.stopPropagation()} style={{width:'min(100%,620px)',height:card?'auto':'min(88dvh,820px)',maxHeight:'88dvh',minHeight:0,overflow:'hidden',background:'var(--surface)',color:'var(--text)',borderRadius:18,padding:14,display:'flex',flexDirection:'column',gap:10}}>
       <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexShrink:0}}><strong>{ko?'원어 분석':'မူရင်းကျမ်းစာ လေ့လာရန်'} · {target.name} {target.chapter}:{verse}</strong><button type="button" onClick={onClose} aria-label={ko?'닫기':'ပိတ်ရန်'} style={{...buttonStyle,padding:5}}><X size={20}/></button></div>
       {target.verses.length>1&&<label className="version-picker" style={{flexShrink:0}}><span>{ko?'분석할 절':'လေ့လာမည့် ကျမ်းပိုဒ်'}</span><select value={verse} onChange={e=>{setData(null);setCode('');setEntry(null);setVerse(Number(e.target.value))}}>{target.verses.map(v=><option key={v} value={v}>{v} {ko?'절':'ပိုဒ်'}</option>)}</select></label>}
       <section aria-label={ko?'성경 번역 본문':'ဘာသာပြန်ကျမ်းပိုဒ်'} style={{flexShrink:0,border:'1px solid var(--line)',borderRadius:12,background:'var(--surface2)',padding:11,maxHeight:'30dvh',overflowY:'auto',overscrollBehavior:'contain'}}>
@@ -291,6 +291,8 @@ function VerseComparisonCard({target,version,lang}){
 }
 
 function VerseComparisonDialog({target,lang,onClose}){
+  const [card,setCard]=useState(target.cardOnly)
+  const [version,choose]=useState(target.version)
   const ko=lang==='ko'
   const closeRef=useRef(null)
   const onCloseRef=useRef(onClose)
@@ -304,7 +306,7 @@ function VerseComparisonDialog({target,lang,onClose}){
     const onKey=event=>{
       if(event.key==='Escape'){event.preventDefault();onCloseRef.current();return}
       if(event.key!=='Tab')return
-      const controls=closeRef.current?.closest('[role="dialog"]')?.querySelectorAll('button:not([disabled]),a[download]')
+      const controls=closeRef.current?.closest('[role="dialog"]')?.querySelectorAll('button:not([disabled]),select,a[download]')
       if(!controls?.length)return
       const first=controls[0],last=controls[controls.length-1]
       if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
@@ -321,15 +323,20 @@ function VerseComparisonDialog({target,lang,onClose}){
     <section role="dialog" aria-modal="true" aria-labelledby="verse-comparison-title" onClick={e=>e.stopPropagation()} style={{width:'min(100%,620px)',height:'min(88dvh,820px)',maxHeight:'88dvh',minHeight:0,overflow:'hidden',background:'var(--surface)',color:'var(--text)',borderRadius:18,display:'flex',flexDirection:'column',boxShadow:'0 16px 50px rgba(0,0,0,.22)'}}>
       <header style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,padding:'13px 16px',borderBottom:'1px solid var(--line)',flexShrink:0}}>
         <div style={{minWidth:0}}>
-          <h2 id="verse-comparison-title" style={{fontSize:16,fontWeight:750,margin:'0 0 5px'}}>{ko?'역본 비교':'ဘာသာပြန်ကျမ်းများ နှိုင်းယှဉ်ရန်'}</h2>
+          <h2 id="verse-comparison-title" style={{fontSize:16,fontWeight:750,margin:'0 0 5px'}}>{card?(ko?'말씀 카드':'ကျမ်းပိုဒ်ပုံ'):(ko?'역본 비교':'ဘာသာပြန်ကျမ်းများ နှိုင်းယှဉ်ရန်')}</h2>
           <strong style={{fontSize:14,lineHeight:1.5,overflowWrap:'anywhere'}}>{target.name} {target.chapter}:{formatVerseRanges(target.verses)}</strong>
         </div>
         <button ref={closeRef} type="button" onClick={onClose} aria-label={ko?'닫기':'ပိတ်ရန်'} style={{flexShrink:0,border:0,background:'var(--surface2)',color:'var(--text)',borderRadius:10,width:42,height:42,display:'grid',placeItems:'center'}}><X size={21}/></button>
       </header>
       <div style={{flex:'1 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',WebkitOverflowScrolling:'touch',background:'var(--bg)',display:'flex',flexDirection:'column',gap:9,padding:12}}>
-        <VerseImage versionName={translationNames[target.version]} ko={ko} target={target} match={matchingComparisonEntries} reference={target.chapter+':'+formatVerseRanges(target.verses)} myName={burmeseBookNames[target.book.code]||target.book.en}/>
+        {card?<><select aria-label={ko?'말씀 카드 역본':'ကျမ်းပိုဒ်ပုံ ဘာသာပြန်ကျမ်း'} value={version} onChange={event=>choose(event.target.value)} style={{width:'100%',flexShrink:0,minHeight:44,fontSize:16,padding:'5px 10px',color:'var(--text)',background:'var(--surface)',border:'1px solid var(--line)',borderRadius:10}}>
+          {translationList.map(({id,label})=><option key={id} value={id}>{label}</option>)}
+        </select>
+        <VerseImage key={version} versionName={translationNames[version]} ko={ko} target={{...target,version}} match={matchingComparisonEntries} reference={target.chapter+':'+formatVerseRanges(target.verses)} myName={burmeseBookNames[target.book.code]||target.book.en}/>
+        {!target.cardOnly&&<button type="button" className="menu-return-button" onClick={()=>setCard(false)}>{ko?'역본 비교로 돌아가기':'နှိုင်းယှဉ်ရန် ပြန်သွားမည်'}</button>}</>:<>
+        <button type="button" className="menu-return-button" onClick={()=>setCard(true)}>{ko?'말씀 카드 만들기':'ကျမ်းပိုဒ်ပုံ ဖန်တီးရန်'}</button>
         {translationList.map(({id})=><VerseComparisonCard key={id} target={target} version={id} lang={lang}/>)}
-        <p style={{fontSize:11,color:'var(--muted)',lineHeight:1.6,margin:'2px 2px 5px'}}>{ko?'역본에 따라 절 번호 또는 합쳐진 절의 범위가 다를 수 있습니다.':'ဘာသာပြန်ကျမ်းအလိုက် အငယ်နံပါတ်နှင့် ပေါင်းထားသော အငယ်များ ကွာခြားနိုင်ပါသည်။'}</p>
+        <p style={{fontSize:11,color:'var(--muted)',lineHeight:1.6,margin:'2px 2px 5px'}}>{ko?'역본에 따라 절 번호 또는 합쳐진 절의 범위가 다를 수 있습니다.':'ဘာသာပြန်ကျမ်းအလိုက် အငယ်နံပါတ်နှင့် ပေါင်းထားသော အငယ်များ ကွာခြားနိုင်ပါသည်။'}</p></>}
       </div>
     </section>
   </div>
@@ -1631,9 +1638,9 @@ export default function App() {
   const findVerseEntry=(n)=>chapterVerses.find(v=>{const [start,endRaw]=String(v.number).split('-').map(Number);const end=endRaw??start;const target=Number(n);return String(v.number)===String(n)||(Number.isFinite(target)&&target>=start&&target<=end)})
   const getVerseText=(n)=>findVerseEntry(n)?.text||''
   const canonicalVerseNumber=(n)=>findVerseEntry(n)?.number??n
-  const openVerseComparison=()=>{
+  const openVerseComparison=(cardOnly=false)=>{
     const selected=selectedVerseNumbers(copySelection.length?copySelection:[selectedVerse])
-    if(selected.length)setComparisonTarget({book,version:primaryVersion,name:bookTitle,chapter,verses:selected,fontSize})
+    if(selected.length)setComparisonTarget({book,cardOnly,version:primaryVersion,name:bookTitle,chapter,verses:selected,fontSize})
   }
   const openOriginalLanguage=()=>{
     const picked=copySelection.length?copySelection:[selectedVerse]
@@ -2083,12 +2090,12 @@ export default function App() {
       {!bibleLoading&&!bibleError&&chapterVerses.length>0&&<ChapterCompletion lang={lang} book={book} chapter={chapter} records={currentReadingRecords} year={currentReadingYear} today={todayReadingDate} goal={dailyReadingGoal} order={readingOrder} localBookName={localBookName} onNavigate={navigateToPassage} onToggle={toggleReadingChapter} onTracker={()=>{setHistoryView('tracker');setTab('history')}} persistError={readingProgressError}/>}
       <div ref={verseTail} aria-hidden="true" style={{height:0,overflowAnchor:'none',pointerEvents:'none'}}/>
       {copyMode&&<div className="copy-selection-bar"><span>{lang==='ko'?`${copySelection.length}절 선택됨`:`${copySelection.length} ပိုဒ် ရွေးထားသည်`}</span><button onClick={()=>setCopySelection(verseNumbers.map(n=>String(n)))}>{lang==='ko'?'전체 선택':'အားလုံးရွေး'}</button><button onClick={()=>setCopySelection([])}>{lang==='ko'?'선택 해제':'ရွေးချယ်မှုရှင်း'}</button><button className="copy-selection-primary" disabled={!copySelection.length} onClick={()=>{setCopyVersions(compare&&primaryVersion!==secondaryVersion?[primaryVersion,secondaryVersion]:[primaryVersion]);setShowCopyModal(true)}}>{lang==='ko'?'복사':'ကူးယူရန်'}</button><button className="copy-selection-close" onClick={()=>{setCopyMode(false);setCopySelection([])}} aria-label="close">×</button></div>}{hasSelectedVerse&&!copyMode&&<div className="selected-verse-action" style={{flexDirection:'column',alignItems:'stretch',gap:7,padding:'9px 12px',bottom:'calc(62px + env(safe-area-inset-bottom) + 10px)'}}>
-        <div className="selected-verse-label" style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><strong style={{minWidth:0,flex:1,overflow:'hidden',textOverflow:'ellipsis'}}>{bookTitle} {chapter}:{formatVerseRanges(copySelection.length?copySelection:[selectedVerse])}</strong><button type="button" aria-label={lang==='ko'?'모든 절 선택 해제':'ရွေးချယ်ထားသော ကျမ်းပိုဒ်အားလုံး ဖြုတ်ရန်'} onClick={()=>{setCopySelection([]);setHasSelectedVerse(false);setCopyMode(false)}} style={{flexShrink:0,width:32,height:32,border:0,borderRadius:8,background:'transparent',color:'var(--text)',display:'grid',placeItems:'center',padding:0,cursor:'pointer'}}><X size={20}/></button></div>
+        <div className="selected-verse-label" style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><strong style={{minWidth:0,flex:1,overflow:'hidden',textOverflow:'ellipsis'}}>{bookTitle} {chapter}:{formatVerseRanges(copySelection.length?copySelection:[selectedVerse])}</strong><button type="button" className="menu-return-button" style={{display:'flex',alignItems:'center',gap:5,flexShrink:0,minHeight:34,padding:'0 10px'}} onClick={()=>openVerseComparison(true)}><Share2 size={15}/>{lang==='ko'?'말씀 카드':'ကျမ်းပိုဒ်ပုံ'}</button><button type="button" aria-label={lang==='ko'?'모든 절 선택 해제':'ရွေးချယ်ထားသော ကျမ်းပိုဒ်အားလုံး ဖြုတ်ရန်'} onClick={()=>{setCopySelection([]);setHasSelectedVerse(false);setCopyMode(false)}} style={{flexShrink:0,width:32,height:32,border:0,borderRadius:8,background:'transparent',color:'var(--text)',display:'grid',placeItems:'center',padding:0,cursor:'pointer'}}><X size={20}/></button></div>
         <div style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:5}}>
           <button type="button" onClick={toggleSelectedHighlights} aria-label={lang==='ko'?'형광펜':'အရောင်ခြယ်'} style={{...comparisonButtonStyle,background:copySelection.every(n=>marked.includes(book.code+':'+chapter+':'+canonicalVerseNumber(n)))?'#fff1b8':'var(--surface2)'}}><Highlighter size={16}/><span>{lang==='ko'?'형광펜':'အရောင်ခြယ်'}</span></button>
           <button type="button" onClick={openNote} aria-label={lang==='ko'?'메모':'မှတ်စု'} style={comparisonButtonStyle}><NotebookPen size={16}/><span>{lang==='ko'?'메모':'မှတ်စု'}</span></button>
           <button type="button" onClick={openOriginalLanguage} aria-label={lang==='ko'?'원어 분석':'မူရင်းကျမ်းစာ လေ့လာရန်'} style={comparisonButtonStyle}><Languages size={16}/><span>{lang==='ko'?'원어':'မူရင်း'}</span></button>
-          <button type="button" onClick={openVerseComparison} aria-label={lang==='ko'?'역본 비교':'ဘာသာပြန်ကျမ်းများ နှိုင်းယှဉ်ရန်'} style={comparisonButtonStyle}><Columns2 size={16}/><span>{lang==='ko'?'비교':'နှိုင်းယှဉ်'}</span></button>
+          <button type="button" onClick={()=>openVerseComparison()} aria-label={lang==='ko'?'역본 비교':'ဘာသာပြန်ကျမ်းများ နှိုင်းယှဉ်ရန်'} style={comparisonButtonStyle}><Columns2 size={16}/><span>{lang==='ko'?'비교':'နှိုင်းယှဉ်'}</span></button>
           <button type="button" onClick={()=>{setCopyVersions(compare&&primaryVersion!==secondaryVersion?[primaryVersion,secondaryVersion]:[primaryVersion]);setShowCopyModal(true)}} aria-label={lang==='ko'?'복사':'ကူးယူရန်'} style={{...comparisonButtonStyle,border:0,background:'#435d7c',color:'#fff',fontWeight:700}}><Copy size={16}/><span>{lang==='ko'?'복사':'ကူးယူ'}</span></button>
         </div>
       </div>}{tab==='read'&&showScrollTop&&!hasSelectedVerse&&!copyMode&&<button className="scroll-to-top" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})} aria-label={lang==='ko'?'맨 위로 이동':'အပေါ်ဆုံးသို့ သွားရန်'} title={lang==='ko'?'맨 위로':'အပေါ်ဆုံး'}><ChevronDown size={20}/></button>}
