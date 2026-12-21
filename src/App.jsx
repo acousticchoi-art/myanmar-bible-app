@@ -1,3 +1,4 @@
+import {useScreenHold,VerseImage} from './ReaderExtras.jsx'
 import { filterNotes } from './data/filterNotes.js'
 import { readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity, recordReadingRange, readingOrderKey, readingOrders, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats, readingBookSummary, editReadingRecord, formatReadingSummary } from './data/readingProgress.js'
 import { mcheyneDay, loadMcheyneProgress, mcheynePortionTotal, mcheyneMonthStats, firstPendingMcheyneDate, nextMcheyneSlot, mcheyneReaderEnd, containsMcheyneVerse } from './data/mcheyne.js'
@@ -303,7 +304,7 @@ function VerseComparisonDialog({target,lang,onClose}){
     const onKey=event=>{
       if(event.key==='Escape'){event.preventDefault();onCloseRef.current();return}
       if(event.key!=='Tab')return
-      const controls=closeRef.current?.closest('[role="dialog"]')?.querySelectorAll('button:not([disabled])')
+      const controls=closeRef.current?.closest('[role="dialog"]')?.querySelectorAll('button:not([disabled]),a[download]')
       if(!controls?.length)return
       const first=controls[0],last=controls[controls.length-1]
       if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
@@ -326,6 +327,7 @@ function VerseComparisonDialog({target,lang,onClose}){
         <button ref={closeRef} type="button" onClick={onClose} aria-label={ko?'닫기':'ပိတ်ရန်'} style={{flexShrink:0,border:0,background:'var(--surface2)',color:'var(--text)',borderRadius:10,width:42,height:42,display:'grid',placeItems:'center'}}><X size={21}/></button>
       </header>
       <div style={{flex:'1 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',WebkitOverflowScrolling:'touch',background:'var(--bg)',display:'flex',flexDirection:'column',gap:9,padding:12}}>
+        <VerseImage ko={ko} target={target} match={matchingComparisonEntries} reference={target.chapter+':'+formatVerseRanges(target.verses)} myName={burmeseBookNames[target.book.code]||target.book.en}/>
         {translationList.map(({id})=><VerseComparisonCard key={id} target={target} version={id} lang={lang}/>)}
         <p style={{fontSize:11,color:'var(--muted)',lineHeight:1.6,margin:'2px 2px 5px'}}>{ko?'역본에 따라 절 번호 또는 합쳐진 절의 범위가 다를 수 있습니다.':'ဘာသာပြန်ကျမ်းအလိုက် အငယ်နံပါတ်နှင့် ပေါင်းထားသော အငယ်များ ကွာခြားနိုင်ပါသည်။'}</p>
       </div>
@@ -1222,6 +1224,20 @@ export default function App() {
   const [secondaryVersion,setSecondaryVersion]=useState(()=>['my','msb','kjv','niv','ko'].includes(localStorage.getItem('bible-secondary-version'))?localStorage.getItem('bible-secondary-version'):'niv')
   const t=copy[lang]
   const [tab,setActiveTab]=useState(()=>window.location.hash==='#worship'?'worship':'read'), [book,setBook]=useState(()=>getLastReading().book), [chapter,setChapter]=useState(()=>getLastReading().chapter), [fontSize,setFontSize]=useState(()=>Math.min(32,Math.max(9,Number(localStorage.getItem('bible-font-size')||11)||11))), [dark,setDark]=useState(false), [marked,setMarked]=useState(()=>JSON.parse(localStorage.getItem('bible-highlights')||'[]')), [selectedVerse,setSelectedVerse]=useState(()=>getLastReading().verse), [hasSelectedVerse,setHasSelectedVerse]=useState(false), [showScrollTop,setShowScrollTop]=useState(false), [saved,setSaved]=useState(false), [note,setNote]=useState(''), [showNote,setShowNote]=useState(false), [noteVerses,setNoteVerses]=useState([]), [noteEditVerses,setNoteEditVerses]=useState([]), [noteMode,setNoteMode]=useState('list'), [noteTarget,setNoteTarget]=useState(null), [verseNotes,setVerseNotes]=useState(()=>{try{const value=JSON.parse(localStorage.getItem('bible-verse-notes-v2')||'[]');return Array.isArray(value)?value:[]}catch{return []}}), [showBooks,setShowBooks]=useState(false), [showVersions,setShowVersions]=useState(false), [showNavigator,setShowNavigator]=useState(false), [navChapter,setNavChapter]=useState(1), [search,setSearch]=useState(''), [copyMode,setCopyMode]=useState(false), [copySelection,setCopySelection]=useState([]), [showCopyModal,setShowCopyModal]=useState(false), [copyVersions,setCopyVersions]=useState(['my','niv']), [copyToast,setCopyToast]=useState(''), [bookmarks,setBookmarks]=useState(()=>{try{return readBookmarkView(localStorage).records}catch{return []}}), [history,setHistory]=useState(()=>JSON.parse(localStorage.getItem('bible-history')||'[]'))
+  const hold=useScreenHold(tab==='read')
+  const [immersive,focusReader]=useState(false)
+  useEffect(()=>{
+    if(!immersive)return
+    const escape=e=>{if(e.key==='Escape')focusReader(false)}
+    const changed=()=>{if(!document.fullscreenElement)focusReader(false)}
+    document.addEventListener('keydown',escape)
+    document.addEventListener('fullscreenchange',changed)
+    return ()=>{
+      document.removeEventListener('keydown',escape)
+      document.removeEventListener('fullscreenchange',changed)
+      if(document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{})
+    }
+  },[immersive])
   const [bookmarkQuery,setBookmarkQuery]=useState('')
   const [bookmarkTestament,setBookmarkTestament]=useState('all')
   const [bookmarkOrder,setBookmarkOrder]=useState('recent')
@@ -1446,6 +1462,7 @@ export default function App() {
     setOptionPage(null)
     if(next===tab)return
     if(tab==='read'){
+    focusReader(false)
       saveReading.current?.()
       readingScroll.current={key:readingKey,top:window.scrollY}
       setPendingSearchJump(null)
@@ -1463,7 +1480,7 @@ export default function App() {
   useLayoutEffect(()=>{
     const saved=readingScroll.current
     const top=tab==='read'&&!pendingSearchJump&&saved?.key===readingKey?saved.top:0
-    window.scrollTo({top,behavior:'instant'})
+    window.scrollTo({top:immersive&&top>84?top-84:top,behavior:'instant'})
     setShowScrollTop(window.scrollY>420)
   },[tab,optionPage])
   const [quotePicker,setQuotePicker]=useState(null)
@@ -2041,7 +2058,10 @@ export default function App() {
     try{sessionStorage.setItem('kyanza-splash-seen','1')}catch{}
   }
   if(showSetup)return <FirstLaunchSetup onStart={finishSetup}/>
-  return <main onClickCapture={closeVersionsOutside} className={dark?'app dark':'app'} lang={lang==='ko'?'ko':'my'}>{showBrandSplash&&<div className="kyanza-splash" aria-label="Kyansar Bible"><img src="/kyansar-a1-192.png" alt="" style={{borderRadius:"22%"}}/><div className="kyanza-splash-name">Kyansar</div><div className="kyanza-splash-myanmar">ကျမ်းစာ</div><div className="kyanza-splash-tagline">THE WORD OF GOD</div></div>}
+  return <main onClickCapture={closeVersionsOutside} className={(dark?'app dark':'app')+(immersive?' immersive':'')} lang={lang==='ko'?'ko':'my'}>{showBrandSplash&&<div className="kyanza-splash" aria-label="Kyansar Bible"><img src="/kyansar-a1-192.png" alt="" style={{borderRadius:"22%"}}/><div className="kyanza-splash-name">Kyansar</div><div className="kyanza-splash-myanmar">ကျမ်းစာ</div><div className="kyanza-splash-tagline">THE WORD OF GOD</div></div>}
+    {immersive&&<><style>{'.app.immersive{padding-top:calc(48px + env(safe-area-inset-top))!important;padding-bottom:0!important}.app.immersive>.reader-topbar,.app.immersive>.bottom-nav{display:none!important}'}</style>
+      <button type="button" onClick={()=>focusReader(false)} style={{position:'fixed',top:'calc(4px + env(safe-area-inset-top))',right:14,zIndex:45,borderRadius:20,padding:'0 14px',minHeight:40,background:'var(--surface)',color:'var(--text)',border:'1px solid var(--line)'}}>{lang==='ko'?'전체 화면 종료':'မျက်နှာပြင်အပြည့်မှ ထွက်ရန်'} ×</button></>}
+    {tab==='read'&&hold.enabled&&hold.supported&&hold.state==='failed'&&<button onClick={hold.toggle} style={{display:'block',margin:'6px auto',color:'var(--text)',background:'var(--surface)',border:'1px solid var(--line)'}}>{lang==='ko'?'화면 켜짐 유지 실패 · 끄기':'မျက်နှာပြင် ဆက်ဖွင့်မရပါ · ပိတ်ရန်'}</button>}
     <header ref={headerRef} className="topbar reader-topbar">
       {tab==='worship'?<>
         <div className="topbar-title worship-heading">
@@ -2252,7 +2272,12 @@ export default function App() {
       {optionPage==='backup'&&<DeferredError ko={lang==='ko'}><Suspense fallback={<DeferredLoading ko={lang==='ko'}/>}><Backup ko={lang==='ko'} records={{notes:verseNotes,bookmarks,highlights:marked,readingProgress:annualReading,readingGoal:dailyReadingGoal,readingOrder,mcheyneProgress}} allNotes={collectNotes}
     apply={next=>{setVerseNotes(next.notes);setBookmarks(next.bookmarks);setBookmarkStorageError(false);setMarked(next.highlights);setAnnualReading(next.readingProgress);setDailyReadingGoal(next.readingGoal??dailyReadingGoal);setReadingOrder(next.readingOrder??readingOrder);setMcheyneProgress(next.mcheyneProgress??mcheyneProgress);setActiveMcheyne(null);setReadingProgressError(false)}}/></Suspense></DeferredError>}
       {optionPage==='language'&&<div className="options-group"><div className="options-group-heading">{lang==='ko'?'앱 언어':'အက်ပ်ဘာသာစကား'}</div><div className="option-language-picker"><button className={lang==='ko'?'active':''} onClick={()=>changeLang('ko')} aria-pressed={lang==='ko'}>한국어</button><button className={lang==='my'?'active':''} onClick={()=>changeLang('my')} aria-pressed={lang==='my'}>မြန်မာ</button></div></div>}
-      {optionPage==='reading'&&<div className="options-group"><div className="options-group-heading">{lang==='ko'?'읽기 환경':'ဖတ်ရှုမှုအပြင်အဆင်'}</div>{!installed&&<button className="option-row" onClick={()=>{setInstallHelp(false);setShowInstall(true)}}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'앱 설치':'အက်ပ် ထည့်သွင်းရန်'}</strong><small>{lang==='ko'?'홈 화면에 Kyansar 추가':'ပင်မမျက်နှာပြင်တွင် Kyansar ထည့်ရန်'}</small></span><span className="option-chevron">›</span></button>}<button className="option-row" onClick={()=>setDark(!dark)}><span className="option-row-icon">{dark?<Moon size={18}/>:<Sun size={18}/>}</span><span className="option-row-copy"><strong>{lang==='ko'?'화면 테마':'မျက်နှာပြင်ပုံစံ'}</strong><small>{lang==='ko'?'밝게 또는 어둡게':'အလင်း သို့မဟုတ် အမှောင်'}</small></span><span className="option-status">{dark?(lang==='ko'?'다크':'အမှောင်'):(lang==='ko'?'라이트':'အလင်း')}</span></button><button className="option-row" data-version-toggle="true" aria-expanded={showVersions} aria-controls={showVersions?"translation-panel":undefined} onClick={toggleVersions}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'성경 번역본':'ကျမ်းစာဘာသာပြန်'}</strong><small>{lang==='ko'?'읽을 역본과 함께 보기 설정':'ဖတ်မည့်ဘာသာပြန်ကို ရွေးချယ်ရန်'}</small></span><span className="option-chevron">›</span></button></div>}
+      {optionPage==='reading'&&<div className="options-group"><div className="options-group-heading">{lang==='ko'?'읽기 환경':'ဖတ်ရှုမှုအပြင်အဆင်'}</div><button className="option-row" onClick={()=>{
+        setTab('read')
+        focusReader(true)
+        document.documentElement.requestFullscreen?.().catch(()=>{})
+      }}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'전체 화면 읽기':'မျက်နှာပြင်အပြည့် ဖတ်ရန်'}</strong><small>{lang==='ko'?'위아래 메뉴 숨기기':'အပေါ်နှင့် အောက် မီနူးများ ဖျောက်ရန်'}</small></span><span>›</span></button>
+      <button className="option-row" role="switch" aria-checked={hold.enabled&&hold.supported} disabled={!hold.supported} onClick={hold.toggle}><span className="option-row-icon"><Sun size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'화면 켜짐 유지':'မျက်နှာပြင် ဆက်ဖွင့်ထားရန်'}</strong><small>{lang==='ko'?'성경을 읽는 동안만 적용':'ကျမ်းစာဖတ်နေစဉ်သာ'}</small></span><span className="option-status">{!hold.supported?(lang==='ko'?'지원 안 됨':'မရပါ'):hold.enabled?(lang==='ko'?'켜짐':'ဖွင့်'):(lang==='ko'?'꺼짐':'ပိတ်')}</span></button>{!installed&&<button className="option-row" onClick={()=>{setInstallHelp(false);setShowInstall(true)}}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'앱 설치':'အက်ပ် ထည့်သွင်းရန်'}</strong><small>{lang==='ko'?'홈 화면에 Kyansar 추가':'ပင်မမျက်နှာပြင်တွင် Kyansar ထည့်ရန်'}</small></span><span className="option-chevron">›</span></button>}<button className="option-row" onClick={()=>setDark(!dark)}><span className="option-row-icon">{dark?<Moon size={18}/>:<Sun size={18}/>}</span><span className="option-row-copy"><strong>{lang==='ko'?'화면 테마':'မျက်နှာပြင်ပုံစံ'}</strong><small>{lang==='ko'?'밝게 또는 어둡게':'အလင်း သို့မဟုတ် အမှောင်'}</small></span><span className="option-status">{dark?(lang==='ko'?'다크':'အမှောင်'):(lang==='ko'?'라이트':'အလင်း')}</span></button><button className="option-row" data-version-toggle="true" aria-expanded={showVersions} aria-controls={showVersions?"translation-panel":undefined} onClick={toggleVersions}><span className="option-row-icon"><BookOpen size={18}/></span><span className="option-row-copy"><strong>{lang==='ko'?'성경 번역본':'ကျမ်းစာဘာသာပြန်'}</strong><small>{lang==='ko'?'읽을 역본과 함께 보기 설정':'ဖတ်မည့်ဘာသာပြန်ကို ရွေးချယ်ရန်'}</small></span><span className="option-chevron">›</span></button></div>}
     </section>}
 <nav className="bottom-nav">{tabIds.map((id,i)=>{const Icon=navIcons[i];return <button key={id} className={tab===id?'nav-item selected':'nav-item'} onClick={()=>setTab(id)}><Icon size={20}/><span>{t.tabs[i]}</span></button>})}<button className={tab==='worship'?'nav-item selected':'nav-item'} aria-current={tab==='worship'?'page':undefined} onClick={()=>setTab('worship')}><Music2 size={20}/><span>{lang==='ko'?'찬송가':'သီချင်း'}</span></button></nav>
     {showNavigator&&<div className="overlay navigator-overlay" onClick={()=>setShowNavigator(false)}><div className="navigator-modal" onClick={e=>e.stopPropagation()}><div className="navigator-head"><h2>{lang==='ko'?'성경 위치 선택':'ကျမ်းစာအုပ်၊ အခန်းနှင့် အငယ် ရွေးချယ်ရန်'}</h2><button onClick={()=>setShowNavigator(false)}><X/></button></div><QuickPassageForm lang={lang} version={primaryVersion} onNavigate={navigateToPassage}/><RecentPassages lang={lang} history={history} book={book} chapter={chapter} localBookName={localBookName} onNavigate={navigateToPassage}/><NavigatorOfflineTools lang={lang} version={primaryVersion} status={navigatorSavedStatus} onlySaved={navigatorSavedFilter} onToggle={toggleNavigatorSavedFilter}/><TestamentTabs lang={lang} book={navBook} savedCodes={navigatorSavedCodes} onlySaved={navigatorSavedFilter} onChoose={chooseNavBook}/><div className="navigator-columns"><NavigatorBooks lang={lang} book={navBook} localBookName={localBookName} readingRecords={currentReadingRecords} savedCodes={navigatorSavedCodes} onlySaved={navigatorSavedFilter} onChoose={chooseNavBook}/><NavigatorReadingChapters lang={lang} book={navBook} chapter={navChapter} records={currentReadingRecords} onChoose={setNavChapter}/><section key={navBook.code+'-'+navChapter} className="navigator-verses"><div className="navigator-section-label">{lang==='ko'?'절':'အခန်းငယ်'}</div>{!navigatorVerseCount&&<p role="status" style={{padding:10,fontSize:12}}>{lang==='ko'?'절 정보를 확인할 수 없습니다.':'အငယ်စာရင်း မရရှိပါ။'}</p>}{Array.from({length:navigatorVerseCount},(_,i)=>i+1).map(n=><button key={n} className={navBook.code===book.code&&navChapter===chapter&&Number.parseInt(selectedVerse,10)===n?"navigator-number selected":"navigator-number"} onClick={()=>openNavigatorVerse(n)}>{n}{lang==='ko'?' 절':''}</button>)}</section></div><NavigatorReadingFooter lang={lang} book={navBook} chapter={navChapter} records={currentReadingRecords} localBookName={localBookName} onOpen={()=>openNavigatorVerse(1)} onContinue={n=>navigateToPassage(navBook,n,1)}/></div></div>}
