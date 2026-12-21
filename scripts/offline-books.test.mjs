@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { books } from '../src/data/bookMetadata.js'
 import { isCompleteBookData, storedBibleKey, verifiedBibleKey, collectVerifiedBookCodes, collectVerifiedBookVersions } from '../src/data/bookIntegrity.js'
-import { downloadBible, retryableDownloadError, selectOfflineBooks, offlineDownloadStatus } from '../src/data/downloadBible.js'
+import { downloadBible, retryableDownloadError, selectOfflineBooks, offlineDownloadStatus, navigatorSavedBookList, chooseSavedNavigatorBook } from '../src/data/downloadBible.js'
 import { readSource } from '../src/data/bibleSource.js'
 
 const book=code=>books.find(b=>b.code===code)
@@ -118,4 +118,23 @@ test('reader recovery checks only the requested book and lists verified alternat
 test('reader recovery ignores aborted book selection checks',async()=>{
   const controller=new AbortController(),ruth=book('RUT')
   await assert.rejects(collectVerifiedBookVersions({versions:['my','ko'],book:ruth,keys:new Set([storedBibleKey('my','RUT')]),signal:controller.signal,read:async()=>{controller.abort();return {data:complete(ruth)}},mark:async()=>assert.fail('must not mark cancelled data'),unmark:async()=>{}}),{name:'AbortError'})
+})
+
+test('navigator saved-only filter preserves canonical ordering and testament boundaries',()=>{
+  const saved=new Set(['ROM','PSA','GEN','MAT'])
+  assert.equal(navigatorSavedBookList(books,'OT',saved,false).length,39)
+  assert.equal(navigatorSavedBookList(books,'NT',saved,false).length,27)
+  assert.deepEqual(navigatorSavedBookList(books,'OT',saved,true).map(b=>b.code),['GEN','PSA'])
+  assert.deepEqual(navigatorSavedBookList(books,'NT',saved,true).map(b=>b.code),['MAT','ROM'])
+  assert.deepEqual(navigatorSavedBookList(books,'NT',new Set(['GEN']),true),[])
+  assert.deepEqual(navigatorSavedBookList(books,'OT',null,true),[])
+})
+test('saved-only passage selection retains an available selected book or chooses the nearest testament',()=>{
+  const saved=new Set(['GEN','PSA','ROM'])
+  assert.equal(chooseSavedNavigatorBook(books,saved,'PSA').code,'PSA')
+  assert.equal(chooseSavedNavigatorBook(books,saved,'MAT').code,'ROM')
+  assert.equal(chooseSavedNavigatorBook(books,saved,'RUT').code,'GEN')
+  assert.equal(chooseSavedNavigatorBook(books,new Set(['ROM']),'GEN').code,'ROM')
+  assert.equal(chooseSavedNavigatorBook(books,new Set(['PSA']),'MAT').code,'PSA')
+  assert.equal(chooseSavedNavigatorBook(books,new Set(),'GEN'),null)
 })

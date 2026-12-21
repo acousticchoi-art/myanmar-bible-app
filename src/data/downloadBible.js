@@ -14,6 +14,20 @@ export function offlineDownloadStatus(books,saved,scope,bookCode){
   return {target,total:target.length,completed:target.filter(book=>saved.has(book.code)).length}
 }
 
+// Passage picker uses the same canonical testament boundaries as downloads.
+export function navigatorSavedBookList(books,scope,saved,onlySaved=false){
+  const list=selectOfflineBooks(books,scope)
+  return onlySaved?list.filter(book=>saved?.has(book.code)):list
+}
+export function chooseSavedNavigatorBook(books,saved,currentCode){
+  if(!saved?.size)return null
+  const current=books.find(book=>book.code===currentCode)
+  if(current&&saved.has(current.code))return current
+  const inNewTestament=selectOfflineBooks(books,'NT').some(book=>book.code===currentCode)
+  const preferred=navigatorSavedBookList(books,inNewTestament?'NT':'OT',saved,true)
+  return preferred[0]||navigatorSavedBookList(books,inNewTestament?'OT':'NT',saved,true)[0]||null
+}
+
 export function retryableDownloadError(error){
   return ['TypeError','NetworkError','TimeoutError'].includes(error?.name)||error?.status===408||error?.status===429||(Number.isInteger(error?.status)&&error.status>=500&&error.status<=599)
 }

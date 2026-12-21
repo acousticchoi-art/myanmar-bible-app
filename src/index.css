@@ -1203,3 +1203,16 @@ body{overflow-x:hidden;background:#fff}
 .navigator-reading-current button.navigator-continue{display:flex;align-items:center;justify-content:flex-start;gap:3px;min-height:34px;padding:3px 0;text-align:start;white-space:normal;line-height:1.35;background:transparent;color:#1765bd;box-shadow:none;border-radius:4px;font-size:12px}
 .navigator-reading-current button.navigator-continue:hover{background:transparent;color:#185da9}
 .navigator-reading-current>button{flex-shrink:0}
+
+/* Offline book availability is distinct from the annual reading check. */
+.navigator-offline-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 14px 0;flex-shrink:0;min-width:0}
+.navigator-offline-summary{display:flex;align-items:center;gap:5px;min-width:0;color:#50677d;font-size:12px;line-height:1.4}
+.navigator-offline-summary>svg,.navigator-book-saved{color:#286fbd;flex-shrink:0}
+.navigator-offline-summary>span{overflow-wrap:anywhere}
+.navigator-offline-filter{flex-shrink:0;min-height:36px;max-width:52%;padding:5px 9px;border:1px solid #d6e1ec;border-radius:8px;background:#fff;color:#345873;font:inherit;font-size:12px;font-weight:650;line-height:1.4;cursor:pointer}
+.navigator-offline-filter.active{background:#e5f0ff;border-color:#3179c8;color:#1765bd}
+.navigator-offline-filter:disabled{opacity:.5;cursor:default}
+.navigator-book-title{width:100%;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:4px}
+.navigator-book-title>span{min-width:0;flex:1;text-align:start}
+.navigator-overlay .option-language-picker button:disabled{opacity:.45;cursor:default}
+@media(max-width:390px){.navigator-offline-tools{padding-inline:10px;gap:5px}.navigator-offline-summary,.navigator-offline-filter{font-size:11px}.navigator-offline-filter{padding-inline:6px}}
