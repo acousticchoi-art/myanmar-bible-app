@@ -282,3 +282,27 @@ export function editReadingRecord(annual,{key,previousStamp,date,today,remove=fa
   else records[key]=date
   return {annual:{...annual,[year]:records},removed:remove,changed:true}
 }
+
+/** Portable summary: disclose only aggregate counts (no book/chapter dates or notes). */
+export function formatReadingSummary(stats,year,lang='ko',month=null){
+  const ko=lang==='ko'
+  const chapterUnit=ko?'장':' အခန်း',dayUnit=ko?'일':' ရက်',bookUnit=ko?'권':' အုပ်'
+  const number=n=>Number(n).toLocaleString('en-US')
+  const range=Number.isInteger(month)&&month>=1&&month<=12?stats.months[month-1]:null
+  const title=ko?year+'년 '+(range?month+'월 ':'')+'성경 통독 현황':year+' ခုနှစ် '+(range?month+' လ ':'')+'သမ္မာကျမ်းစာ ဖတ်ရှုမှု'
+  const lines=[title]
+  if(range){
+    lines.push((ko?'읽은 장: ':'ဖတ်ပြီးသော အခန်း: ')+number(range.chapters)+chapterUnit,(ko?'읽은 날: ':'ဖတ်ခဲ့သောရက်: ')+number(range.days)+dayUnit)
+  }else{
+    const total=stats.old.total+stats.newer.total
+    lines.push((ko?'전체: ':'စုစုပေါင်း: ')+number(stats.completed)+' / '+number(total)+chapterUnit+' ('+(stats.completed*100/total).toFixed(1)+'%)',
+      (ko?'구약: ':'ဓမ္မဟောင်း: ')+number(stats.old.chapters)+' / '+number(stats.old.total)+chapterUnit,
+      (ko?'신약: ':'ဓမ္မသစ်: ')+number(stats.newer.chapters)+' / '+number(stats.newer.total)+chapterUnit,
+      (ko?'완독한 성경: ':'အပြီးဖတ်သော ကျမ်းစာအုပ်: ')+number(stats.old.finished+stats.newer.finished)+' / '+number(stats.old.books+stats.newer.books)+bookUnit,
+      (ko?'읽은 날: ':'ဖတ်ခဲ့သောရက်: ')+number(stats.days)+dayUnit,
+      (ko?'최장 연속 통독: ':'အကြာဆုံး ဆက်တိုက်ဖတ်ရှုမှု: ')+number(stats.longest)+dayUnit)
+    if(stats.undated)lines.push(ko?'※ 날짜 미상 '+number(stats.undated)+'장은 읽은 날 및 연속 통독일에서 제외':'※ ရက်စွဲမသိသော '+number(stats.undated)+' အခန်းကို ရက်အလိုက် စာရင်းတွင် မထည့်တွက်ပါ။')
+  }
+  lines.push('','Kyansar Bible','https://myanmar-bible-app.vercel.app/')
+  return {title,text:lines.join('\n')}
+}

@@ -1,4 +1,4 @@
-import { readingProgressKey, readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, toggleAnnualReading, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity, recordReadingRange, readingOrderKey, readingOrders, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats, readingBookSummary, editReadingRecord } from './data/readingProgress.js'
+import { readingProgressKey, readingGoalKey, bibleChapterTotal, chapterKey, validReadingKeys, hasReadingRecord, loadReadingProgress, toggleAnnualReading, formatReadingDate, loadReadingGoal, normalizeReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, planUnreadChapters, readingActivity, recordReadingRange, readingOrderKey, readingOrders, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats, readingBookSummary, editReadingRecord, formatReadingSummary } from './data/readingProgress.js'
 import { mcheyneDay, loadMcheyneProgress, mcheynePortionTotal, toggleMcheynePortion, saveMcheyneRecords, mcheyneMonthStats, firstPendingMcheyneDate, nextMcheyneSlot, mcheyneReaderEnd, containsMcheyneVerse } from './data/mcheyne.js'
 import { verseCounts } from './data/verseCounts.generated.js'
 import { useReadingPosition } from './useReadingPosition.js'
@@ -577,6 +577,63 @@ function ReadingCalendar({lang,year,currentYear,today,records,annual,viewBook,vi
   </section>
 }
 
+function ReadingSummaryShare({lang,year,stats}){
+  const ko=lang==='ko'
+  const [open,setOpen]=useState(false)
+  const [period,setPeriod]=useState('annual')
+  const [message,setMessage]=useState('')
+  const [failed,setFailed]=useState(false)
+  const [busy,setBusy]=useState(false)
+  const preview=useRef(null)
+  const report=formatReadingSummary(stats,year,lang,period==='annual'?null:Number(period))
+  const canShare=typeof navigator!=='undefined'&&typeof navigator.share==='function'
+  useEffect(()=>{setMessage('');setFailed(false)},[year,period,lang,report.text])
+  const choosePeriod=value=>{setPeriod(value);setMessage('');setFailed(false)}
+  const copy=async()=>{
+    if(busy)return
+    setBusy(true)
+    try{
+      if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable')
+      await navigator.clipboard.writeText(report.text)
+      setMessage(ko?'통독 현황을 복사했습니다.':'ဖတ်ရှုမှုစာရင်းကို ကူးယူပြီးပါပြီ။')
+      setFailed(false)
+    }catch{
+      preview.current?.focus()
+      preview.current?.select()
+      setMessage(ko?'자동 복사가 되지 않았습니다. 아래 선택된 내용을 직접 복사해 주세요.':'အလိုအလျောက် မကူးယူနိုင်ပါ။ ရွေးထားသော စာသားကို ကူးယူပါ။')
+      setFailed(true)
+    }finally{setBusy(false)}
+  }
+  const share=async()=>{
+    if(busy||!canShare)return
+    setBusy(true)
+    try{
+      await navigator.share({title:report.title,text:report.text})
+      setMessage('')
+      setFailed(false)
+    }catch(error){
+      if(error?.name!=='AbortError'){
+        setMessage(ko?'공유 메뉴를 열 수 없습니다. 복사 버튼을 이용해 주세요.':'မျှဝေမှု မဖွင့်နိုင်ပါ။ ကူးယူရန် ခလုတ်ကို သုံးပါ။')
+        setFailed(true)
+      }
+    }finally{setBusy(false)}
+  }
+  return <div style={{display:'grid',gap:9}}>
+    <button type="button" className="menu-return-button" aria-expanded={open} aria-controls={open?'reading-share-panel':undefined} onClick={()=>{setOpen(v=>!v);setMessage('');setFailed(false)}} style={{width:'100%',minHeight:44,justifyContent:'space-between',gap:7,textAlign:'start'}}>
+      <span style={{display:'flex',alignItems:'center',gap:7}}><Share2 size={17}/>{ko?'통독 현황 공유':'ဖတ်ရှုမှုစာရင်း မျှဝေရန်'}</span>{open?<ChevronDown size={17}/>:<ChevronRight size={17}/>}
+    </button>
+    {open&&<section id="reading-share-panel" style={{display:'grid',gap:9,border:'1px solid var(--line)',borderRadius:12,background:'var(--surface)',padding:12}}>
+      <label style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,fontSize:13,fontWeight:650}}><span>{ko?'공유 기간':'မျှဝေမည့်ကာလ'}</span><select aria-label={ko?'공유 기간':'မျှဝေမည့်ကာလ'} value={period} onChange={e=>choosePeriod(e.target.value)} style={{minWidth:0,minHeight:42,border:'1px solid var(--line)',borderRadius:9,background:'var(--surface2)',color:'var(--text)',font:'inherit',fontSize:16,padding:'7px 9px'}}><option value="annual">{ko?'연간 전체':'တစ်နှစ်လုံး'}</option>{stats.months.map(({month})=><option key={month} value={month}>{ko?month+'월':month+' လ'}</option>)}</select></label>
+      <textarea ref={preview} aria-label={ko?'통독 현황 공유 미리보기':'မျှဝေမည့်စာရင်း အကြိုကြည့်ရန်'} readOnly value={report.text} rows={period==='annual'?10:6} style={{width:'100%',boxSizing:'border-box',resize:'vertical',minWidth:0,border:'1px solid var(--line)',borderRadius:9,background:'var(--surface2)',color:'var(--text)',font:'inherit',fontSize:14,lineHeight:1.65,padding:10}}/>
+      <div style={{display:'grid',gridTemplateColumns:canShare?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)',gap:7}}>
+        <button type="button" disabled={busy} className="menu-return-button" onClick={copy} style={{minHeight:44,justifyContent:'center',gap:6}}><Copy size={17}/>{ko?'복사':'ကူးယူရန်'}</button>
+        {canShare&&<button type="button" disabled={busy} className="menu-return-button" onClick={share} style={{minHeight:44,justifyContent:'center',gap:6,background:'#216fc5',borderColor:'#216fc5',color:'#fff'}}><Share2 size={17}/>{ko?'공유':'မျှဝေရန်'}</button>}
+      </div>
+      {message&&<small role={failed?'alert':'status'} style={{lineHeight:1.5,color:failed?'var(--muted)':'var(--accent)'}}>{message}</small>}
+    </section>}
+  </div>
+}
+
 function ReadingStatistics({lang,year,records,onMonth}){
   const ko=lang==='ko'
   const stats=useMemo(()=>annualReadingStats(records,year),[records,year])
@@ -595,6 +652,7 @@ function ReadingStatistics({lang,year,records,onMonth}){
         {metrics.map(({label,value})=><div key={label} style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,fontSize:13}}><span style={{color:'var(--muted)'}}>{label}</span><strong style={{fontSize:16,textAlign:'end',flexShrink:0}}>{value}</strong></div>)}
       </div>
     </div>
+    <ReadingSummaryShare key={year} lang={lang} year={year} stats={stats}/>
     <div style={{display:'grid',gap:7,border:'1px solid var(--line)',borderRadius:14,background:'var(--surface)',padding:14}}>
       <h2 style={{fontSize:15,margin:0}}>{ko?year+'년 월별 통독':year+' ခုနှစ် လအလိုက် ဖတ်ရှုမှု'}</h2>
       <small style={{color:'var(--muted)',lineHeight:1.5}}>{ko?'월을 선택하면 해당 달의 통독 달력을 볼 수 있습니다.':'လကို ရွေးလျှင် ထိုလ၏ ဖတ်ရှုမှု ပြက္ခဒိန်ကို ကြည့်နိုင်ပါသည်။'}</small>

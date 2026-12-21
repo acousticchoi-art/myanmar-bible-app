@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { books } from '../src/data/burmeseBible.js'
-import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats, readingBookSummary, editReadingRecord } from '../src/data/readingProgress.js'
+import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats, readingBookSummary, editReadingRecord, formatReadingSummary } from '../src/data/readingProgress.js'
 test('a new year never clears prior completion dates',()=>{
   assert.equal(bibleChapterTotal,1189)
   let a=toggleAnnualReading({},'GEN:1',new Date(2026,11,31,23,59,59))
@@ -178,4 +178,30 @@ test('calendar removal rejects stale, nonexistent, other-year or invalid edits a
   assert.deepEqual(removed.annual[2025],a[2025])
   assert.equal(removed.removed,true)
   assert.throws(()=>editReadingRecord(removed.annual,{...args,remove:true}))
+})
+
+test('shared annual progress includes aggregate totals and excludes detailed completion timestamps',()=>{
+  const stats=annualReadingStats({'GEN:1':'2026-12-21T09:30:00','MAT:1':null,'JUD:1':'2026-11-20'},2026)
+  const report=formatReadingSummary(stats,2026,'ko')
+  assert.equal(report.title,'2026년 성경 통독 현황')
+  assert.match(report.text,/전체: 3 \/ 1,189장 \(0\.3%\)/)
+  assert.match(report.text,/구약: 1 \/ 929장/)
+  assert.match(report.text,/신약: 2 \/ 260장/)
+  assert.match(report.text,/완독한 성경: 1 \/ 66권/)
+  assert.match(report.text,/날짜 미상 1장/)
+  assert.doesNotMatch(report.text,/GEN:1|MAT:1|2026-12-21|09:30:00/)
+  assert.match(report.text,/https:\/\/myanmar-bible-app\.vercel\.app\//)
+})
+test('shared monthly progress is limited to the selected month and supports both languages',()=>{
+  const stats=annualReadingStats({'GEN:1':'2026-12-21','GEN:2':'2026-12-21','MAT:1':'2026-11-20','MAT:2':null},2026)
+  const monthly=formatReadingSummary(stats,2026,'ko',12)
+  assert.equal(monthly.title,'2026년 12월 성경 통독 현황')
+  assert.match(monthly.text,/읽은 장: 2장/)
+  assert.match(monthly.text,/읽은 날: 1일/)
+  assert.doesNotMatch(monthly.text,/날짜 미상|전체:|2026-12-21/)
+  const my=formatReadingSummary(stats,2026,'my',11)
+  assert.match(my.title,/2026 ခုနှစ် 11 လ/)
+  assert.match(my.text,/ဖတ်ပြီးသော အခန်း: 1 အခန်း/)
+  assert.match(my.text,/ဖတ်ခဲ့သောရက်: 1 ရက်/)
+  assert.match(formatReadingSummary(annualReadingStats({},2027),2027,'ko',2).text,/읽은 장: 0장/)
 })
