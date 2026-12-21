@@ -257,3 +257,13 @@ export function annualReadingStats(records,year){
   const completed=old.chapters+newer.chapters
   return {old,newer,months,completed,remaining:bibleChapterTotal-completed,days:days.length,longest,undated:completed-dated.length}
 }
+
+/** Selected book progress and earliest unfinished chapter, including legacy records. */
+export function readingBookSummary(book,records){
+  let count=0,next=null
+  for(let chapter=1;chapter<=book.chapters;chapter++){
+    if(hasReadingRecord(records||{},chapterKey(book,chapter)))count++
+    else if(next===null)next=chapter
+  }
+  return {count,total:book.chapters,next,finished:count===book.chapters}
+}

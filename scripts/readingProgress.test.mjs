@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { books } from '../src/data/burmeseBible.js'
-import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats } from '../src/data/readingProgress.js'
+import { bibleChapterTotal, toggleAnnualReading, normalizeAnnualReading, mergeAnnualReading, loadReadingProgress, loadReadingGoal, readingDateKey, monthReadingStats, remainingDailyChapters, readingGoalKey, planUnreadChapters, readingActivity, recordReadingRange, formatReadingDate, loadReadingOrder, normalizeReadingOrder, readingBookCounts, filterReadingBooks, currentReadingGoal, annualReadingStats, readingBookSummary } from '../src/data/readingProgress.js'
 test('a new year never clears prior completion dates',()=>{
   assert.equal(bibleChapterTotal,1189)
   let a=toggleAnnualReading({},'GEN:1',new Date(2026,11,31,23,59,59))
@@ -145,4 +145,12 @@ test('empty year and leap-day consecutive activity',()=>{
   assert.ok(empty.months.every(m=>m.days===0&&m.chapters===0))
   const leap=annualReadingStats({'GEN:1':'2028-02-28','GEN:2':'2028-02-29','GEN:3':'2028-03-01'},2028)
   assert.equal(leap.days,3);assert.equal(leap.longest,3)
+})
+
+test('navigator book progress treats dated and undated chapters as completed and skips both',()=>{
+  const book=books.find(b=>b.code==='RUT')
+  assert.deepEqual(readingBookSummary(book,{}),{count:0,total:4,next:1,finished:false})
+  const records={'RUT:1':null,'RUT:2':'2026-12-21','RUT:4':'2026-12-20','GEN:1':null,'RUT:5':null}
+  assert.deepEqual(readingBookSummary(book,records),{count:3,total:4,next:3,finished:false})
+  assert.deepEqual(readingBookSummary(book,{...records,'RUT:3':'2026-12-21'}),{count:4,total:4,next:null,finished:true})
 })

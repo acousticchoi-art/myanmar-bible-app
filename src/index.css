@@ -1186,3 +1186,20 @@ body{overflow-x:hidden;background:#fff}
   .worship-title { font-size:clamp(18px,5.8vw,21px); }
   .worship-return { gap:5px; padding:0 9px; font-size:12px; }
 }
+
+/* Reading status is shown only in the main passage picker; note quotation stays uncluttered. */
+.navigator-book-meta{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;min-width:0}
+.navigator-book-meta .navigator-book-en{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navigator-book-meta .navigator-book-count{display:flex;align-items:center;gap:2px;flex-shrink:0;font-variant-numeric:tabular-nums;color:#65738a;font-weight:650}
+.navigator-book-meta .navigator-book-count.complete{color:#207644}
+.navigator-book.selected .navigator-book-count{color:#1765bd}
+.navigator-book.selected .navigator-book-count.complete{color:#207644}
+.navigator-number.navigator-chapter-complete{color:#206d44;border-color:#dbe9df;background:#f4faf5;gap:4px}
+.navigator-chapter-check{color:#207644;flex-shrink:0}
+.navigator-number.navigator-chapter-complete.selected{border-color:#3179c8!important;color:#1765bd!important}
+.navigator-reading-current .navigator-current-info{min-width:0;display:grid;gap:3px}
+.navigator-reading-current .navigator-current-info strong{overflow-wrap:anywhere}
+.navigator-reading-current .navigator-current-complete{display:flex;align-items:center;gap:4px;flex-wrap:wrap;color:#207644;font-size:11px;line-height:1.4;font-weight:650}
+.navigator-reading-current button.navigator-continue{display:flex;align-items:center;justify-content:flex-start;gap:3px;min-height:34px;padding:3px 0;text-align:start;white-space:normal;line-height:1.35;background:transparent;color:#1765bd;box-shadow:none;border-radius:4px;font-size:12px}
+.navigator-reading-current button.navigator-continue:hover{background:transparent;color:#185da9}
+.navigator-reading-current>button{flex-shrink:0}
