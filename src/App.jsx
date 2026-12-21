@@ -4,11 +4,11 @@ import { withReadingStorageLock, readReadingSnapshot, isReadingStorageKey, setSt
 import { verseCounts } from './data/verseCounts.generated.js'
 import { useReadingPosition } from './useReadingPosition.js'
 import { bookLoaders, useReaderBook, useWarmBook } from './useReaderBook.js'
-import { downloadBible, offlineDownloadStatus, navigatorSavedBookList, chooseSavedNavigatorBook } from './data/downloadBible.js'
+import { downloadBible, offlineDownloadStatus, navigatorSavedBookList, chooseSavedNavigatorBook, selectOfflineBooks } from './data/downloadBible.js'
 import { normalizeReaderVersions, chooseReaderVersion, toggleReaderComparison } from './data/readerVersions.js'
 import { hasCompleteOfflineShell } from './data/offlineShell.js'
 import { alignVerses, indexChapterNotes } from './data/reader.js'
-import { normalizeSearch, searchBible, searchVersions } from './data/bibleSearch.js'
+import { normalizeSearch, searchBible, searchVersions, getSearchAvailability, countSearchBooks } from './data/bibleSearch.js'
 import { Component, Fragment, lazy, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { books } from './data/burmeseBible'
 import { getSavedBibleCodes, getSavedBibleVersionsForBook } from './data/offlineBible'
@@ -336,10 +336,10 @@ function groupedVersions(lang,render){
     {translationList.filter(v=>g.ids.includes(v.id)).map(render)}
   </div>)
 }
-function translationOptions(lang,exclude){
+function translationOptions(lang,exclude,label=id=>translationNames[id]){
   return translationGroups.map(g=>{
     const ids=g.ids.filter(id=>id!==exclude)
-    return ids.length?<optgroup key={g.ko} label={g[lang]}>{ids.map(id=><option key={id} value={id}>{translationNames[id]}</option>)}</optgroup>:null
+    return ids.length?<optgroup key={g.ko} label={g[lang]}>{ids.map(id=><option key={id} value={id}>{label(id)}</option>)}</optgroup>:null
   })
 }
 function groupedBooks(lang,render){
@@ -1322,9 +1322,27 @@ export default function App() {
     window.addEventListener('offline',sync)
     return ()=>{window.removeEventListener('online',sync);window.removeEventListener('offline',sync)}
   },[])
-  const searchVersionCount=searchScope==='all'?5:1
-  const searchBookCount=books.length*searchVersionCount
+  const [searchBookScope,setSearchBookScope]=useState('all')
+  const searchTargetBooks=selectOfflineBooks(books,searchBookScope,book.code)
+  const selectedSearchVersions=searchVersions(search,primaryVersion,searchScope)
+  const searchVersionCount=selectedSearchVersions.length
+  const searchSavedOnly=saveData||offline
+  const [searchAvailability,setSearchAvailability]=useState(null)
+  useEffect(()=>{
+    if(tab!=='search'||!searchSavedOnly){setSearchAvailability(null);return}
+    const controller=new AbortController()
+    setSearchAvailability(null)
+    getSearchAvailability(translationList.map(item=>item.id),{signal:controller.signal}).then(status=>{
+      if(!controller.signal.aborted)setSearchAvailability(status)
+    })
+    return ()=>controller.abort()
+  },[tab,searchSavedOnly,offlineDownloading])
+  const searchBookCount=searchTargetBooks.length*searchVersionCount
+  const storedSearchBookCount=searchAvailability?countSearchBooks(searchTargetBooks,selectedSearchVersions,searchAvailability.saved):null
+  const searchStorageError=searchAvailability?.errors.some(id=>selectedSearchVersions.includes(id))
   const [searchReport,setSearchReport]=useState(null)
+  const reportVersionCount=searchReport?.versionCount??searchVersionCount
+  const searchCoverage=searchReport?.totalBooks??(searchSavedOnly?storedSearchBookCount:searchBookCount)
   const [searchOffsets,setSearchOffsets]=useState({})
   const [pendingSearchJump,setPendingSearchJump]=useState(null)
   const searchController=useRef(null)
@@ -1776,7 +1794,7 @@ export default function App() {
   const cancelSearch=()=>{
     searchController.current?.abort()
     setSearchBusy(false)
-    setSearchReport(null)
+    setSearchReport(report=>report?.groups.length?report:null)
   }
   const runBibleSearch=async event=>{
     event.preventDefault()
@@ -1792,10 +1810,10 @@ export default function App() {
     setSearchBusy(true);setSearchReport(null);setSearchOffsets({})
     try{
       await searchBible({
-        books,query,signal:controller.signal,
-        versions:searchVersions(query,primaryVersion,searchScope),
-        loaders:bookLoaders,savedOnly:saveData||offline,
-        onUpdate:setSearchReport
+        books:searchTargetBooks,query,signal:controller.signal,
+        versions:selectedSearchVersions,
+        loaders:bookLoaders,savedOnly:searchSavedOnly,
+        onUpdate:report=>{if(!controller.signal.aborted)setSearchReport(report)}
       })
     }finally{
       if(!controller.signal.aborted)setSearchBusy(false)
@@ -1997,23 +2015,40 @@ export default function App() {
           <select disabled={searchBusy} value={searchScope} onChange={e=>{setSearchScope(e.target.value);setSearchReport(null)}} style={{fontSize:14}}>
             <option value="auto">{lang==='ko'?'자동':'အလိုအလျောက်'} · {versionNames[searchVersions(search,primaryVersion,'auto')[0]]}</option>
             <option value="all">{lang==='ko'?'전체 역본':'ဘာသာပြန်ကျမ်းအားလုံး'}</option>
-            {translationOptions(lang)}
+            {translationOptions(lang,undefined,id=>searchSavedOnly&&searchAvailability&&!searchAvailability.errors.includes(id)?`${versionNames[id]} · ${countSearchBooks(searchTargetBooks,[id],searchAvailability.saved)}/${searchTargetBooks.length}`:versionNames[id])}
+          </select>
+        </label>
+        <label className="version-picker">
+          <span>{lang==='ko'?'본문 검색 범위':'ကျမ်းစာ ရှာဖွေမည့် အပိုင်း'}</span>
+          <select disabled={searchBusy} value={searchBookScope} onChange={e=>{setSearchBookScope(e.target.value);setSearchReport(null)}} style={{fontSize:14}}>
+            <option value="all">{lang==='ko'?'성경 전체':'ကျမ်းစာ အားလုံး'}</option>
+            <option value="OT">{lang==='ko'?'구약':'ဓမ္မဟောင်း'}</option>
+            <option value="NT">{lang==='ko'?'신약':'ဓမ္မသစ်'}</option>
+            <option value="book">{lang==='ko'?'현재 책':'လက်ရှိကျမ်း'} · {localBookName(book)}</option>
           </select>
         </label>
         <label style={{display:'flex',gap:8,alignItems:'center',fontSize:14,minHeight:36}}>
           <input type="checkbox" checked={saveData||offline} disabled={searchBusy||offline} onChange={e=>changeSaving(e.target.checked)}/>
           {offline?(lang==='ko'?'오프라인 · 저장된 책만 검색':'အော့ဖ်လိုင်း · သိမ်းပြီးသောကျမ်းများသာ ရှာမည်'):(lang==='ko'?'데이터 절약 · 저장된 책만 검색':'ဒေတာချွေတာရန် · သိမ်းပြီးသောကျမ်းများသာ ရှာမည်')}
         </label>
+        {searchSavedOnly&&<div className="sample-notice" style={{margin:0,display:'grid',gap:6}}>
+          <strong style={{display:'flex',alignItems:'center',gap:7,fontSize:13}}><HardDrive size={16}/>{lang==='ko'?'오프라인 검색 가능 범위':'အော့ဖ်လိုင်း ရှာနိုင်သည့် ကျမ်းများ'}</strong>
+          {searchAvailability?<div role="status" style={{display:'grid',gap:5,fontSize:12}}>
+            {selectedSearchVersions.map(id=><div key={id} style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8}}><span style={{minWidth:0,overflowWrap:'anywhere'}}>{versionNames[id]}</span><strong style={{flexShrink:0}}>{searchAvailability.errors.includes(id)?(lang==='ko'?'확인 불가':'မစစ်နိုင်ပါ'):`${countSearchBooks(searchTargetBooks,[id],searchAvailability.saved)}/${searchTargetBooks.length}`}</strong></div>)}
+            {searchStorageError&&<span>{lang==='ko'?'기기 저장소를 확인할 수 없습니다.':'စက်၏ သိမ်းဆည်းထားမှုကို မစစ်နိုင်ပါ။'}</span>}
+            {!searchStorageError&&storedSearchBookCount===0&&<span>{lang==='ko'?'선택한 범위에 저장된 책이 없습니다.':'ရွေးထားသော အပိုင်းတွင် သိမ်းထားသည့်ကျမ်း မရှိပါ။'}</span>}
+          </div>:<span role="status" style={{fontSize:12}}>{lang==='ko'?'저장 상태 확인 중…':'သိမ်းဆည်းမှု စစ်ဆေးနေသည်…'}</span>}
+          {!offline&&<button type="button" className="menu-return-button" disabled={searchBusy} onClick={()=>{setTab('settings');setOptionPage('offline')}} style={{justifyContent:'center',minHeight:36}}>{lang==='ko'?'성경 다운로드 관리':'ကျမ်းစာ ဒေါင်းလုဒ် စီမံရန်'}</button>}
+        </div>}
         <button className="menu-return-button" type="submit" disabled={searchBusy||!search.trim()} style={{justifyContent:'center',minHeight:44}}><Search size={18}/>{t.search}</button>
-        <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.6,margin:0}}>{saveData||offline?(lang==='ko'?'설정에서 역본을 저장하면 모든 책을 검색할 수 있습니다.':'သတ်မှတ်ချက်များတွင် ကျမ်းစာသိမ်းပြီး အုပ်အားလုံးရှာနိုင်သည်။'):lang==='ko'?'저장된 성경은 인터넷 없이 검색할 수 있습니다. 저장되지 않은 성경은 검색할 때 불러옵니다.':'သိမ်းထားသော ကျမ်းစာကို အင်တာနက်မလိုဘဲ ရှာနိုင်ပါသည်။ မသိမ်းရသေးသော ကျမ်းစာများကို ရှာဖွေစဉ် ဖွင့်ယူပါမည်။'}</p>
       </form>
-      {searchBusy&&<div className="sample-notice" role="status"><p>{lang==='ko'?'성경 본문 검색 중':'ကျမ်းစာတွင် ရှာဖွေနေသည်'} · {searchReport?.progress||0}/{searchBookCount}</p><progress value={searchReport?.progress||0} max={searchBookCount} style={{width:'100%'}}/><button type="button" className="menu-return-button" onClick={cancelSearch}>{lang==='ko'?'취소':'ပယ်ဖျက်ရန်'}</button></div>}
+      {searchBusy&&<div className="sample-notice" role="status"><p>{lang==='ko'?'성경 본문 검색 중':'ကျမ်းစာတွင် ရှာဖွေနေသည်'}{searchCoverage!=null?` · ${searchReport?.progress||0}/${searchCoverage}`:''}</p><progress {...(searchCoverage!=null?{value:searchReport?.progress||0,max:Math.max(1,searchCoverage)}:{})} style={{width:'100%'}}/><button type="button" className="menu-return-button" onClick={cancelSearch}>{lang==='ko'?'취소':'ပယ်ဖျက်ရန်'}</button></div>}
       {searchReport&&<div>
-        <p role="status" style={{fontWeight:650}}>{lang==='ko'?'검색 결과':'ရှာဖွေမှုရလဒ်'} · {searchReport.groups.reduce((n,g)=>n+g.total,0).toLocaleString()} {lang==='ko'?'건':'ခု'} <small style={{color:'var(--muted)'}}>({searchReport.completed}/{searchVersionCount} {lang==='ko'?'역본 검색':'ဘာသာပြန် ရှာပြီး'})</small></p>
-        {searchReport.groups.slice(0,searchReport.completed).filter(g=>g.missing.length>0).map(g=><p key={g.version} className="sample-notice">{versionNames[g.version]} · {lang==='ko'?('66권 중 '+g.checked+'권 검색 완료. 나머지 책은 검색에서 제외되었습니다.'):('၆၆ အုပ်အနက် '+g.checked+' အုပ်ကိုသာ အပြည့်အစုံ ရှာနိုင်ခဲ့ပါသည်။')}</p>)}
-        {!searchBusy&&searchReport.completed<searchVersionCount&&<p role="status">{lang==='ko'?'중단된 검색의 일부 결과입니다.':'ရပ်ထားသော ရှာဖွေမှု၏ ရလဒ်အချို့ ဖြစ်သည်။'}</p>}
-        {!searchBusy&&searchReport.completed===searchVersionCount&&searchReport.groups.every(g=>g.total===0)&&<p className="empty-state">{searchReport.groups.every(g=>g.checked===0)
-          ?(lang==='ko'?'검색할 책이 없습니다. 연결을 확인하거나 설정에서 성경을 저장해 주세요.':'ရှာရန်ကျမ်းမရှိပါ။ အင်တာနက်စစ်ပါ သို့မဟုတ် သတ်မှတ်ချက်များတွင် ကျမ်းစာသိမ်းပါ။')
+        <p role="status" style={{fontWeight:650}}>{lang==='ko'?'검색 결과':'ရှာဖွေမှုရလဒ်'} · {searchReport.groups.reduce((n,g)=>n+g.total,0).toLocaleString()} {lang==='ko'?'건':'ခု'} <small style={{color:'var(--muted)'}}>({searchReport.completed}/{reportVersionCount} {lang==='ko'?'역본 검색':'ဘာသာပြန် ရှာပြီး'})</small></p>
+        {searchReport.groups.slice(0,searchReport.completed).filter(g=>g.missing.length>0||searchReport.localOnly).map(g=><p key={g.version} className="sample-notice">{versionNames[g.version]} · {g.storageError?(lang==='ko'?'저장소를 확인하지 못했습니다.':'သိမ်းဆည်းမှု မစစ်နိုင်ပါ။'):(lang==='ko'?`${searchReport.requestedBooks}권 중 ${g.checked}권 검색 완료`:`${searchReport.requestedBooks} အုပ်အနက် ${g.checked} အုပ် ရှာပြီးပါပြီ`)}{!g.storageError&&g.missing.length>0&&(lang==='ko'?` · ${g.missing.length}권 제외`:` · ${g.missing.length} အုပ် မပါဝင်ပါ`)}</p>)}
+        {!searchBusy&&searchReport.completed<reportVersionCount&&<p role="status">{lang==='ko'?'중단된 검색의 일부 결과입니다.':'ရပ်ထားသော ရှာဖွေမှု၏ ရလဒ်အချို့ ဖြစ်သည်။'}</p>}
+        {!searchBusy&&searchReport.completed===reportVersionCount&&searchReport.groups.every(g=>g.total===0)&&<p className="empty-state">{searchReport.groups.every(g=>g.checked===0)
+          ?(searchReport.groups.some(g=>g.storageError)?(lang==='ko'?'저장소를 확인하지 못해 검색할 수 없습니다.':'သိမ်းဆည်းမှု မစစ်နိုင်၍ ရှာမရပါ။'):(lang==='ko'?'검색한 책이 없습니다. 범위를 바꾸거나 성경을 저장해 주세요.':'ရှာနိုင်သောကျမ်း မရှိပါ။ အပိုင်းပြောင်းပါ သို့မဟုတ် ကျမ်းစာသိမ်းပါ။'))
           :(lang==='ko'?'검색한 책에서 일치하는 구절이 없습니다.':'ရှာထားသောကျမ်းများတွင် ကိုက်ညီသော ကျမ်းပိုဒ် မတွေ့ပါ။')}</p>}
         {searchReport.groups.filter(g=>g.total>0).map(group=><section key={group.version} style={{marginBottom:20,scrollMarginTop:90}}>
           <h2 style={{fontSize:15,margin:'12px 0',lineHeight:1.5}}>{versionNames[group.version]} <small style={{color:'var(--muted)',fontWeight:400}}>· {group.total.toLocaleString()} {lang==='ko'?'구절':'ပိုဒ်'}</small></h2>

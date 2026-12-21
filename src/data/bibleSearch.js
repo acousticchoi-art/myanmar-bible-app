@@ -57,42 +57,71 @@ function scanBook(group, book, data, query) {
   else group.checked++
 }
 
-export async function searchBible({ books, versions, loaders, query, signal, onUpdate, savedOnly=false }) {
+// Read saved-library metadata without network requests. Keep storage failures
+// separate from confirmed empty libraries, and verify older saves sequentially.
+export async function getSearchAvailability(versions,{signal,getSavedCodes=getSavedBibleCodes}={}) {
+  const saved={}, errors=[]
+  for(const version of new Set(versions)){
+    if(signal?.aborted)break
+    try {
+      const codes=await getSavedCodes(version,{signal})
+      if(!signal?.aborted)saved[version]=codes
+    } catch {
+      if(!signal?.aborted)errors.push(version)
+    }
+  }
+  return {saved,errors}
+}
+
+export function countSearchBooks(books,versions,saved){
+  return versions.reduce((sum,version)=>sum+books.filter(book=>saved[version]?.has(book.code)).length,0)
+}
+
+export async function searchBible({ books, versions, loaders, query, signal, onUpdate, savedOnly=false, getSavedCodes=getSavedBibleCodes, readStored=readOfflineBible }) {
   const completed = []
   let progress = 0
+  const localOnly = savedOnly || globalThis.navigator?.onLine === false
+  const availability = localOnly ? await getSearchAvailability(versions,{signal,getSavedCodes}) : null
+  if(signal.aborted)return
+  const totalBooks=availability?countSearchBooks(books,versions,availability.saved):books.length*versions.length
+  const publish=(groups,finished)=>onUpdate({query,progress,completed:finished,groups,totalBooks,localOnly,requestedBooks:books.length,versionCount:versions.length})
+  if(localOnly)publish([],0)
   for (const version of versions) {
     if (signal.aborted) return
     const needle = normalizeSearch(query, version)
     if (!needle) return
-    const group = { version, matches: [], total: 0, checked: 0, missing: [] }
-    const local = savedOnly || globalThis.navigator?.onLine === false
-    const saved = local ? await getSavedBibleCodes(version,{signal}).catch(()=>new Set()) : null
+    const saved=availability?.saved[version]
+    const target=localOnly?books.filter(book=>saved?.has(book.code)):books
+    const skipped=localOnly?books.filter(book=>!saved?.has(book.code)).map(book=>book.code):[]
+    const group = { version, matches: [], total: 0, checked: 0, missing: [], skipped, storageError:Boolean(availability?.errors.includes(version)) }
     const load = (book,options) => {
-      if (saved && !saved.has(book.code)) return null
-      if (local || globalThis.navigator?.onLine === false) return readOfflineBible(version,book.code)
+      if (localOnly || globalThis.navigator?.onLine === false) return readStored(version,book.code)
       return loaders[version](book,options)
     }
-    const width = local || globalThis.navigator?.deviceMemory <= 2 ? 1 : 3
+    const width = localOnly || globalThis.navigator?.deviceMemory <= 2 ? 1 : 3
     const options = { signal, failedSources: new Set() }
     let lastUpdate = performance.now()
     let shown = 0
     let publishedMatches = []
-    for await (const { book, data } of orderedBooks(books, load, options, width)) {
+    for await (const { book, data } of orderedBooks(target, load, options, width)) {
       if (signal.aborted) return
       scanBook(group, book, data, needle)
       progress++
-      if (group.checked + group.missing.length === books.length) break
+      if (group.checked + group.missing.length === target.length) break
       if ((!shown && group.total) || performance.now() - lastUpdate >= 120) {
         if (publishedMatches.length !== group.matches.length) publishedMatches = group.matches.slice()
         const partial = { ...group, matches: publishedMatches, missing: group.missing.slice() }
-        onUpdate({ query, progress, completed: completed.length, groups: [...completed, partial] })
+        publish([...completed, partial],completed.length)
         shown = group.total
         await new Promise(resolve => setTimeout(resolve, 0))
         lastUpdate = performance.now()
       }
     }
     if (signal.aborted) return
+    // Keep missing codes in canonical order, including intentionally skipped books.
+    const missing=new Set([...group.missing,...skipped])
+    group.missing=books.filter(book=>missing.has(book.code)).map(book=>book.code)
     completed.push(group)
-    onUpdate({ query, progress, completed: completed.length, groups: [...completed] })
+    publish([...completed],completed.length)
   }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { searchBible, searchVersions, normalizeSearch } from '../src/data/bibleSearch.js'
+import { searchBible, searchVersions, normalizeSearch, getSearchAvailability, countSearchBooks } from '../src/data/bibleSearch.js'
 
 const books = ['GEN','EXO','LEV','NUM','DEU'].map(code => ({ code, chapters: 1 }))
 const verse = { number: '1-2', text: 'ကျမ်း\u200b စာ' }
@@ -111,4 +111,64 @@ test('MSB searches stay separate from Judson and ignore Myanmar spacing', async(
     loaders:{msb:()=>sample},onUpdate:r=>{report=r}})
   assert.equal(report.groups[0].total,5)
   assert.equal(report.groups[0].matches[0].text,verse.text)
+})
+
+test('saved-only progress counts only stored books, skips unsaved books and never calls online loaders', async()=>{
+  const updates=[],reads=[]
+  await searchBible({books,versions:['my','msb'],query:'ကျမ်းစာ',signal:new AbortController().signal,savedOnly:true,
+    loaders:{my:()=>assert.fail('network read'),msb:()=>assert.fail('network read')},
+    getSavedCodes:async id=>new Set(id==='my'?['LEV','GEN','OTHER']:['EXO']),
+    readStored:async (id,code)=>{reads.push(id+':'+code);return sample},
+    onUpdate:r=>updates.push(r)})
+  const report=updates.at(-1)
+  assert.deepEqual(reads,['my:GEN','my:LEV','msb:EXO'])
+  assert.equal(updates[0].progress,0)
+  assert.equal(updates[0].totalBooks,3)
+  assert.equal(report.progress,3)
+  assert.equal(report.totalBooks,3)
+  assert.equal(report.requestedBooks,5)
+  assert.equal(report.versionCount,2)
+  assert.equal(report.localOnly,true)
+  assert.deepEqual(report.groups.map(g=>g.checked),[2,1])
+  assert.deepEqual(report.groups[0].missing,['EXO','NUM','DEU'])
+  assert.deepEqual(report.groups[1].matches.map(m=>m.book.code),['EXO'])
+})
+test('empty saved library and unavailable storage are distinguished',async()=>{
+  const updates=[]
+  await searchBible({books,versions:['my','msb'],query:'test',signal:new AbortController().signal,savedOnly:true,
+    loaders:{},readStored:()=>assert.fail('no saved books'),
+    getSavedCodes:async id=>{if(id==='msb')throw Error('storage blocked');return new Set()},
+    onUpdate:r=>updates.push(r)})
+  const report=updates.at(-1)
+  assert.equal(report.totalBooks,0)
+  assert.equal(report.progress,0)
+  assert.equal(report.completed,2)
+  assert.deepEqual(report.groups.map(g=>g.storageError),[false,true])
+})
+test('saved marker with unreadable text is not counted as a successfully searched book',async()=>{
+  let report
+  await searchBible({books,versions:['my'],query:'ကျမ်းစာ',signal:new AbortController().signal,savedOnly:true,
+    loaders:{},getSavedCodes:async()=>new Set(['GEN','LEV']),readStored:async(id,code)=>code==='GEN'?null:sample,
+    onUpdate:r=>{report=r}})
+  assert.equal(report.progress,2)
+  assert.equal(report.groups[0].checked,1)
+  assert.deepEqual(report.groups[0].missing,['GEN','EXO','NUM','DEU'])
+})
+test('saved search coverage counts only the selected testament or current book',async()=>{
+  const { books:canonical }=await import('../src/data/bookMetadata.js')
+  const { selectOfflineBooks }=await import('../src/data/downloadBible.js')
+  const {saved,errors}=await getSearchAvailability(['my','msb'],{getSavedCodes:async id=>new Set(id==='my'?['GEN','MAT','JHN']:['MAT'])})
+  assert.deepEqual(errors,[])
+  const nt=selectOfflineBooks(canonical,'NT')
+  assert.equal(nt.length,27)
+  assert.equal(countSearchBooks(nt,['my','msb'],saved),3)
+  assert.equal(countSearchBooks(selectOfflineBooks(canonical,'OT'),['my'],saved),1)
+  assert.equal(countSearchBooks(selectOfflineBooks(canonical,'book','MAT'),['my','msb'],saved),2)
+})
+test('cancelling saved preflight stops metadata checks and publishes no stale result',async()=>{
+  const controller=new AbortController(),checks=[]
+  await searchBible({books,versions:['my','msb'],query:'test',signal:controller.signal,savedOnly:true,
+    loaders:{},getSavedCodes:async id=>{checks.push(id);controller.abort();return new Set(['GEN'])},
+    readStored:()=>assert.fail('cancelled'),onUpdate:()=>assert.fail('cancelled')})
+  assert.deepEqual(checks,['my'])
 })
