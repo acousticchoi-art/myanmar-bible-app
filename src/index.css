@@ -1216,3 +1216,16 @@ body{overflow-x:hidden;background:#fff}
 .navigator-book-title>span{min-width:0;flex:1;text-align:start}
 .navigator-overlay .option-language-picker button:disabled{opacity:.45;cursor:default}
 @media(max-width:390px){.navigator-offline-tools{padding-inline:10px;gap:5px}.navigator-offline-summary,.navigator-offline-filter{font-size:11px}.navigator-offline-filter{padding-inline:6px}}
+
+/* Current book availability and comparison selection in the translation picker. */
+.version-saved-summary{display:flex;align-items:center;gap:4px;padding:8px 14px;border-bottom:1px solid #e5eaf0;flex-shrink:0;min-width:0;background:#f6f8fb;color:#50677d;font-size:12px;line-height:1.5;flex-wrap:wrap}
+.version-saved-summary svg{color:#286fbd;flex-shrink:0}
+.version-saved-summary strong{font-weight:700;color:#344258;overflow-wrap:anywhere}
+.version-option-label{display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start;gap:2px}
+.version-option-label small{font-size:10px;line-height:1.4;font-weight:500;color:#65738a}
+.version-option .version-option-icons{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-shrink:0}
+.version-option .version-saved-icon{color:#286fbd;stroke-width:1.8}
+.version-option.duplicate-version{opacity:.55;cursor:default}
+.version-option.unsaved-version:not(.chosen){color:#65738a}
+.version-option:disabled:active{background:#fff}
+@media(max-width:480px){.version-saved-summary{font-size:11px;padding:7px 10px;gap:3px}.version-option .version-option-icons{gap:3px}.version-option .version-option-icons svg{width:14px;height:14px}}
