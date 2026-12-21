@@ -327,7 +327,7 @@ function VerseComparisonDialog({target,lang,onClose}){
         <button ref={closeRef} type="button" onClick={onClose} aria-label={ko?'닫기':'ပိတ်ရန်'} style={{flexShrink:0,border:0,background:'var(--surface2)',color:'var(--text)',borderRadius:10,width:42,height:42,display:'grid',placeItems:'center'}}><X size={21}/></button>
       </header>
       <div style={{flex:'1 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',WebkitOverflowScrolling:'touch',background:'var(--bg)',display:'flex',flexDirection:'column',gap:9,padding:12}}>
-        <VerseImage ko={ko} target={target} match={matchingComparisonEntries} reference={target.chapter+':'+formatVerseRanges(target.verses)} myName={burmeseBookNames[target.book.code]||target.book.en}/>
+        <VerseImage versionName={translationNames[target.version]} ko={ko} target={target} match={matchingComparisonEntries} reference={target.chapter+':'+formatVerseRanges(target.verses)} myName={burmeseBookNames[target.book.code]||target.book.en}/>
         {translationList.map(({id})=><VerseComparisonCard key={id} target={target} version={id} lang={lang}/>)}
         <p style={{fontSize:11,color:'var(--muted)',lineHeight:1.6,margin:'2px 2px 5px'}}>{ko?'역본에 따라 절 번호 또는 합쳐진 절의 범위가 다를 수 있습니다.':'ဘာသာပြန်ကျမ်းအလိုက် အငယ်နံပါတ်နှင့် ပေါင်းထားသော အငယ်များ ကွာခြားနိုင်ပါသည်။'}</p>
       </div>
@@ -1633,7 +1633,7 @@ export default function App() {
   const canonicalVerseNumber=(n)=>findVerseEntry(n)?.number??n
   const openVerseComparison=()=>{
     const selected=selectedVerseNumbers(copySelection.length?copySelection:[selectedVerse])
-    if(selected.length)setComparisonTarget({book,name:bookTitle,chapter,verses:selected,fontSize})
+    if(selected.length)setComparisonTarget({book,version:primaryVersion,name:bookTitle,chapter,verses:selected,fontSize})
   }
   const openOriginalLanguage=()=>{
     const picked=copySelection.length?copySelection:[selectedVerse]

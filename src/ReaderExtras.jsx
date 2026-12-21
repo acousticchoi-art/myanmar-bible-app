@@ -33,17 +33,17 @@ export function useScreenHold(reading){
   return {enabled,supported,state,toggle(){set(!enabled);localStorage.setItem('reader-screen-hold',enabled?'0':'1')}}
 }
 
-async function renderCard(groups){
+async function renderCard({label,body,my,version}){
   await document.fonts?.ready
   const canvas=document.createElement('canvas')
   canvas.width=1080
   const ctx=canvas.getContext('2d')
   const runs=[]
   let y=100
-  for(const {label,body,my} of groups){
+  {
     runs.push([label,y,30,'#f6cd7a'])
     y+=82
-    const font='42px '+(my?'Padauk, "Myanmar Text", ':'')+'sans-serif'
+    const font='48px '+(my?'Padauk, "Myanmar Text", ':'')+'sans-serif'
     ctx.font=font
     const breaker=typeof Intl.Segmenter==='function'?new Intl.Segmenter(my?'my':'ko',{granularity:'grapheme'}):null
     let line=''
@@ -52,7 +52,7 @@ async function renderCard(groups){
       if(y>3910)throw Error('length')
       runs.push([line.trim(),y,font,'#fff9ea'])
       line=''
-      y+=my?85:69
+      y+=my?96:78
     }
     for(const verse of body.split('\n')){
       for(const word of verse.trim().split(/\s+/)){
@@ -72,47 +72,55 @@ async function renderCard(groups){
     y+=55
   }
   if(y>3910)throw Error('length')
-  canvas.height=Math.max(760,y+90)
+  const footer=version==='msb'?178:98
+  canvas.height=Math.max(520,y+footer)
+  const shift=Math.floor((canvas.height-y-footer)/2)
   ctx.fillStyle='#091d38'
   ctx.fillRect(0,0,1080,canvas.height)
   for(const [line,top,font,color] of runs){
     ctx.fillStyle=color
     ctx.font=typeof font==='number'?'bold 30px sans-serif':font
-    ctx.fillText(line,80,top,920)
+    ctx.fillText(line,80,top+shift,920)
   }
   ctx.fillStyle='#d7af65'
-  ctx.fillRect(80,canvas.height-102,920,2)
+  ctx.fillRect(80,canvas.height-footer,920,2)
+  if(version==='msb'){
+    ctx.font='20px sans-serif'
+    ctx.fillText('Scripture taken from the MYANMAR STANDARD BIBLE, Copyright © 2012 by',80,canvas.height-134,920)
+    ctx.fillText('Global Bible Initiative, LLC. Used by permission. All rights reserved worldwide.',80,canvas.height-102,920)
+  }
   ctx.font='bold 26px sans-serif'
-  ctx.fillText('KYANSAR   ·   ကျမ်းစာ',80,canvas.height-46)
+  ctx.fillText('KYANSAR',80,canvas.height-46)
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error()),'image/png'))
 }
 
-export function VerseImage({ko,target,match,reference,myName}){
+export function VerseImage({ko,target,match,reference,myName,versionName}){
   const [preview,setPreview]=useState(null)
   const [message,say]=useState('')
   const [busy,working]=useState(false)
   const [retry,again]=useState(0)
-  const korean=useReaderBook(target.book,'ko',retry)
-  const judson=useReaderBook(target.book,'my',retry)
+  const {version,book}=target
+  const my=version==='my'||version==='msb'
+  const title=my?myName:version==='ko'?book.ko:book.en
+  const label=title+' '+reference+'   ·   '+versionName
+  const result=useReaderBook(book,version,retry)
   useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url)},[preview])
   const pick=(a,b)=>ko?a:b
-  async function prepare(myFirst=!ko){
-    if(korean?.error||judson?.error){again(retry+1);say('');return}
+  async function prepare(){
+    if(result?.error){again(retry+1);say('');return}
     working(true)
     say('')
     try{
-      const groups=[korean,judson].map((result,i)=>{
-        const rows=result?.data?.bookCode===target.book.code?result.data.chapters?.[target.chapter]:null
-        if(!rows)throw Error('load')
-        const {matches,missing}=match(rows,target.verses)
-        if(missing.length||!matches.length||matches.some(v=>!v.text?.trim()))throw Error('missing')
-        return {my:i===1,label:(i?myName:target.book.ko)+' '+reference+(i?'   ·   Judson Burmese':'   ·   개역개정'),body:matches.map(v=>v.number+'  '+v.text.trim()).join('\n')}
-      })
-      const blob=await renderCard(myFirst?groups.reverse():groups)
-      const file=new File([blob],'Kyansar-'+target.book.code+'-'+target.chapter+'-'+target.verses.join('_').slice(0,55)+(myFirst?'-my-ko':'-ko-my')+'.png',{type:'image/png'})
-      setPreview({myFirst,url:URL.createObjectURL(blob),file})
+      const rows=result?.data?.bookCode===target.book.code?result.data.chapters?.[target.chapter]:null
+      if(!rows)throw Error('load')
+      const {matches,missing}=match(rows,target.verses)
+      if(missing.length||!matches.length||matches.some(v=>!v.text?.trim()))throw Error('missing')
+      const body=matches.map(v=>v.number+'  '+v.text.trim()).join('\n')
+      const blob=await renderCard({label,body,my,version})
+      const file=new File([blob],'Kyansar-'+target.book.code+'-'+target.chapter+'-'+target.verses.join('_').slice(0,55)+'-'+version+'.png',{type:'image/png'})
+      setPreview({url:URL.createObjectURL(blob),file})
     }catch(e){
-      say(e.message==='length'?pick('절을 더 적게 선택해 주세요.','ကျမ်းပိုဒ် အနည်းငယ်သာ ရွေးပါ။'):pick('두 역본의 선택 구절을 모두 불러온 뒤 다시 시도해 주세요.','ကျမ်းနှစ်မျိုးလုံးမှ အငယ်များ ဖွင့်ပြီးမှ ထပ်ကြိုးစားပါ။'))
+      say(e.message==='length'?pick('절을 더 적게 선택해 주세요.','ကျမ်းပိုဒ် အနည်းငယ်သာ ရွေးပါ။'):pick('선택한 절을 이 역본에서 모두 찾을 수 없습니다.','ရွေးထားသော ကျမ်းပိုဒ်အားလုံးကို ဤဘာသာပြန်ကျမ်းတွင် မတွေ့ပါ။'))
     }finally{working(false)}
   }
   async function share(){
@@ -120,9 +128,8 @@ export function VerseImage({ko,target,match,reference,myName}){
     catch(e){if(e.name!=='AbortError')say(pick('이미지를 저장해서 공유해 주세요.','ပုံကို သိမ်းပြီး မျှဝေပါ။'))}
   }
   return <div style={{display:'grid',minWidth:0,gap:8,overflowAnchor:'none'}}>
-    {!preview?<button className="menu-return-button" disabled={busy||!korean||!judson} onClick={()=>prepare()}>{korean?.error||judson?.error?pick('카드 다시 불러오기','ထပ်ကြိုးစားရန်'):busy||!korean||!judson?'…':pick('한·미얀마 말씀 카드 만들기','ကိုရီးယားနှင့် မြန်မာ ကျမ်းပိုဒ်ပုံ ဖန်တီးရန်')}</button>:<>
+    {!preview?<button className="menu-return-button" disabled={busy||!result} onClick={()=>prepare()}>{result?.error?pick('카드 다시 불러오기','ထပ်ကြိုးစားရန်'):busy||!result?'…':pick('말씀 카드 만들기','ကျမ်းပိုဒ်ပုံ ဖန်တီးရန်')+' · '+versionName}</button>:<>
       <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
-        <button className="menu-return-button" disabled={busy} onClick={()=>prepare(!preview.myFirst)}>{busy?'…':preview.myFirst?pick('한국어 먼저','ကိုရီးယားစာ အပေါ်တင်ရန်'):pick('미얀마어 먼저','မြန်မာစာ အပေါ်တင်ရန်')}</button>
         {navigator.share&&navigator.canShare?.({files:[preview.file]})&&<button className="menu-return-button" onClick={share}>{pick('공유','မျှဝေရန်')}</button>}
         <a className="menu-return-button" href={preview.url} download={preview.file.name}>{pick('이미지 저장','ပုံသိမ်းရန်')}</a>
         <button className="menu-return-button" disabled={busy} onClick={()=>{setPreview(null);say('')}}>{pick('접기','ခေါက်ရန်')}</button>
@@ -130,7 +137,7 @@ export function VerseImage({ko,target,match,reference,myName}){
       <img key={preview.url} onLoad={event=>{
         const panel=event.currentTarget.parentElement?.parentElement
         if(panel?.closest('[role="dialog"]'))panel.scrollTop=0
-      }} style={{width:'100%',borderRadius:12}} alt={target.book.ko+' · '+myName+' '+reference} src={preview.url}/>
+      }} style={{width:'100%',borderRadius:12}} alt={label} src={preview.url}/>
     </>}
     {message&&<small role="status">{message}</small>}
   </div>
