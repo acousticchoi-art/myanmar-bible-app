@@ -5,6 +5,7 @@ import { verseCounts } from './data/verseCounts.generated.js'
 import { useReadingPosition } from './useReadingPosition.js'
 import { bookLoaders, useReaderBook, useWarmBook } from './useReaderBook.js'
 import { downloadBible } from './data/downloadBible.js'
+import { hasCompleteOfflineShell } from './data/offlineShell.js'
 import { alignVerses, indexChapterNotes } from './data/reader.js'
 import { normalizeSearch, searchBible, searchVersions } from './data/bibleSearch.js'
 import { Component, Fragment, lazy, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -1072,6 +1073,7 @@ export default function App() {
   const [offlineDownloading,setOfflineDownloading]=useState(null)
   const [offlineError,setOfflineError]=useState({})
   const [offlineAppReady,setOfflineAppReady]=useState(false)
+  const [appUpdateReady,setAppUpdateReady]=useState(false)
   const [compare,setCompare]=useState(()=>localStorage.getItem('bible-compare') === 'true')
   const [primaryVersion,setPrimaryVersion]=useState(()=>['my','msb','kjv','niv','ko'].includes(localStorage.getItem('bible-primary-version'))?localStorage.getItem('bible-primary-version'):'my')
   const [secondaryVersion,setSecondaryVersion]=useState(()=>['my','msb','kjv','niv','ko'].includes(localStorage.getItem('bible-secondary-version'))?localStorage.getItem('bible-secondary-version'):'niv')
@@ -1280,28 +1282,28 @@ export default function App() {
   useEffect(()=>{
     if(!('serviceWorker' in navigator)||!('caches' in window))return
     let active=true
+    let previous=navigator.serviceWorker.controller
     const check=async()=>{
-      try{
-        const cacheNames=await caches.keys()
-        const shellNames=cacheNames.filter(name=>name.startsWith('kyanza-shell-'))
-        let ready=false
-        for(const name of shellNames){
-          const cache=await caches.open(name)
-          const appPage=await cache.match('/')
-          const requests=await cache.keys()
-          if(appPage&&requests.some(req=>new URL(req.url).pathname.startsWith('/assets/')&&new URL(req.url).pathname.endsWith('.js'))){
-            ready=true;break
-          }
-        }
-        if(active)setOfflineAppReady(ready)
-      }catch{if(active)setOfflineAppReady(false)}
+      try{const ready=await hasCompleteOfflineShell(caches);if(active)setOfflineAppReady(ready)}
+      catch{if(active)setOfflineAppReady(false)}
+    }
+    const controller=()=>{
+      const next=navigator.serviceWorker.controller
+      if(previous&&next&&previous!==next)setAppUpdateReady(true)
+      previous=next
+      check()
     }
     check()
-    const controller=()=>check()
     navigator.serviceWorker.addEventListener('controllerchange',controller)
     navigator.serviceWorker.ready.then(check).catch(()=>{})
     return()=>{active=false;navigator.serviceWorker.removeEventListener('controllerchange',controller)}
-  },[tab])
+  },[])
+  useEffect(()=>{
+    if(tab!=='settings'||optionPage!=='offline'||!('caches' in window))return
+    let active=true
+    hasCompleteOfflineShell(caches).then(ready=>{if(active)setOfflineAppReady(ready)}).catch(()=>{if(active)setOfflineAppReady(false)})
+    return()=>{active=false}
+  },[tab,optionPage])
   const offlineVersions=translationList
   useEffect(()=>{
     let active=true
@@ -1955,5 +1957,7 @@ export default function App() {
         {!ios&&<button type="button" onClick={requestInstall} style={{minHeight:44,border:0,borderRadius:10,background:'#435d7c',color:'#fff',font:'inherit',fontWeight:700}}>{lang==='ko'?'앱 설치':'အက်ပ် ထည့်သွင်းရန်'}</button>}
         <button type="button" onClick={dismissInstall} style={{minHeight:42,border:'1px solid var(--line)',borderRadius:10,background:'var(--surface)',color:'var(--text)',font:'inherit'}}>{lang==='ko'?'나중에':'နောက်မှ'}</button>
       </section>
-    </div>}{copyToast&&<div className="copy-toast">{copyToast}</div>}  </main>
+    </div>}{copyToast&&<div className="copy-toast">{copyToast}</div>}
+    {appUpdateReady&&<aside role="status" style={{position:'fixed',zIndex:70,bottom:'calc(78px + env(safe-area-inset-bottom))',left:'50%',transform:'translateX(-50%)',width:'min(calc(100% - 24px),480px)',boxSizing:'border-box',display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,padding:'9px 10px',border:'1px solid var(--line)',borderRadius:12,background:'var(--surface)',color:'var(--text)',boxShadow:'0 5px 22px rgba(0,0,0,.12)'}}><span style={{fontSize:12,fontWeight:650}}>{lang==='ko'?'새 버전 준비 완료':'ဗားရှင်းအသစ် အသင့်ဖြစ်ပါပြီ'}</span><button type="button" className="menu-return-button" style={{minHeight:39,flexShrink:0,fontSize:12}} onClick={()=>window.location.reload()}>{lang==='ko'?'새로 열기':'ပြန်ဖွင့်ရန်'}</button><button type="button" aria-label={lang==='ko'?'업데이트 안내 닫기':'ပိတ်ရန်'} style={{display:'grid',placeItems:'center',width:35,height:39,background:'transparent',color:'var(--muted)',border:0,flexShrink:0}} onClick={()=>setAppUpdateReady(false)}><X size={17}/></button></aside>}
+  </main>
 }
