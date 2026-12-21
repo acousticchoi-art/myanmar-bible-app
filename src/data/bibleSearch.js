@@ -66,7 +66,7 @@ export async function searchBible({ books, versions, loaders, query, signal, onU
     if (!needle) return
     const group = { version, matches: [], total: 0, checked: 0, missing: [] }
     const local = savedOnly || globalThis.navigator?.onLine === false
-    const saved = local ? await getSavedBibleCodes(version).catch(()=>new Set()) : null
+    const saved = local ? await getSavedBibleCodes(version,{signal}).catch(()=>new Set()) : null
     const load = (book,options) => {
       if (saved && !saved.has(book.code)) return null
       if (local || globalThis.navigator?.onLine === false) return readOfflineBible(version,book.code)

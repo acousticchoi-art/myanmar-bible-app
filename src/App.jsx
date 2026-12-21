@@ -1070,6 +1070,10 @@ export default function App() {
   const downloadController=useRef(null)
   useEffect(()=>()=>downloadController.current?.abort(),[])
   const [offlineCounts,setOfflineCounts]=useState({my:0,msb:0,kjv:0,niv:0,ko:0})
+  const [offlineChecking,setOfflineChecking]=useState({})
+  const [offlineVerifyRequest,setOfflineVerifyRequest]=useState(0)
+  const forceOfflineVerify=useRef(false)
+  const downloadVersionRef=useRef(null)
   const [offlineDownloading,setOfflineDownloading]=useState(null)
   const [offlineError,setOfflineError]=useState({})
   const [offlineAppReady,setOfflineAppReady]=useState(false)
@@ -1306,19 +1310,36 @@ export default function App() {
   },[tab,optionPage])
   const offlineVersions=translationList
   useEffect(()=>{
+    if(tab!=='settings'||optionPage!=='offline')return
     let active=true
-    if(tab!=='settings'||optionPage!=='offline')return ()=>{active=false}
-    Promise.all(offlineVersions.map(async item=>{
-      const saved=await getSavedBibleCodes(item.id)
-      return [item.id,books.filter(book=>saved.has(book.code)).length]
-    })).then(entries=>{if(active)setOfflineCounts(Object.fromEntries(entries))})
-      .catch(()=>{if(active)setOfflineError(old=>({...old,storage:lang==='ko'?'이 기기에서 오프라인 저장소를 사용할 수 없습니다.':'အော့ဖ်လိုင်းသိုလှောင်မှု မရနိုင်ပါ။'}))})
-    return ()=>{active=false}
-  },[tab,optionPage])
+    const controller=new AbortController()
+    const forceVerify=forceOfflineVerify.current
+    forceOfflineVerify.current=false
+    const checking=offlineVersions.filter(item=>item.id!==downloadVersionRef.current)
+    setOfflineError(old=>({...old,storage:''}))
+    setOfflineChecking(Object.fromEntries(checking.map(item=>[item.id,true])))
+    // Check one version at a time on low-memory phones and publish each
+    // result immediately. A manual recheck can validate even marked books.
+    ;(async()=>{
+      for(const item of checking){
+        if(!active)break
+        try{
+          const saved=await getSavedBibleCodes(item.id,{forceVerify,signal:controller.signal})
+          if(active&&downloadVersionRef.current!==item.id)setOfflineCounts(old=>({...old,[item.id]:books.filter(book=>saved.has(book.code)).length}))
+        }catch{
+          if(active)setOfflineError(old=>({...old,storage:lang==='ko'?'오프라인 저장 상태를 확인하지 못했습니다. 다시 확인해 주세요.':'အော့ဖ်လိုင်း သိမ်းဆည်းမှု မစစ်ဆေးနိုင်ပါ။ ထပ်စစ်ဆေးပါ။'}))
+        }finally{
+          if(active)setOfflineChecking(old=>({...old,[item.id]:false}))
+        }
+      }
+    })()
+    return ()=>{active=false;controller.abort()}
+  },[tab,optionPage,offlineVerifyRequest,lang])
   const downloadOffline=async version=>{
     if(downloadController.current)return
     const controller=new AbortController()
     downloadController.current=controller
+    downloadVersionRef.current=version
     setOfflineDownloading(version)
     setOfflineError(old=>({...old,[version]:''}))
     try{
@@ -1333,6 +1354,7 @@ export default function App() {
       }
     }finally{
       downloadController.current=null
+      downloadVersionRef.current=null
       setOfflineDownloading(null)
     }
   }
@@ -1864,17 +1886,18 @@ export default function App() {
       <input type="checkbox" checked={saveData} onChange={e=>changeSaving(e.target.checked)}/>
       {lang==='ko'?'검색 데이터 절약 · 저장된 책만 검색':'ဒေတာချွေတာရန် · သိမ်းပြီးသောကျမ်းများသာ ရှာမည်'}
     </label>
+    <button type="button" className="menu-return-button" disabled={Boolean(offlineDownloading)||Object.values(offlineChecking).some(Boolean)} onClick={()=>{forceOfflineVerify.current=true;setOfflineVerifyRequest(v=>v+1)}} style={{minHeight:43,justifyContent:'center',gap:6}}>{lang==='ko'?'저장 상태 다시 확인':'သိမ်းဆည်းမှု ထပ်စစ်ဆေးရန်'}</button>
     {offlineError.storage&&<p role="alert" style={{fontSize:12,color:'#b34949',margin:0}}>{offlineError.storage}</p>}
     {groupedVersions(lang,item=><div key={item.id} style={{display:'grid',gap:8,padding:'12px 0',borderBottom:'1px solid var(--line)'}}>
       <strong style={{fontSize:13}}>{item.label}</strong>
       <div role="status" aria-live="polite" style={{fontSize:12,color:'var(--muted)',lineHeight:1.6}}>
-        {offlineCounts[item.id]===books.length?(lang==='ko'?'66권 저장 완료 · 오프라인 읽기 가능':'၆၆ အုပ် သိမ်းပြီး · အင်တာနက်မလိုဘဲ ဖတ်နိုင်သည်'):(lang==='ko'? `저장된 성경 ${offlineCounts[item.id]||0}/66권`:`သိမ်းပြီး ${offlineCounts[item.id]||0}/၆၆ အုပ်`)}
+        {offlineChecking[item.id]?(lang==='ko'?'저장 상태 확인 중…':'သိမ်းဆည်းမှု စစ်ဆေးနေသည်…'):offlineCounts[item.id]===books.length?(lang==='ko'?'66권 저장 완료 · 오프라인 읽기 가능':'၆၆ အုပ် သိမ်းပြီး · အင်တာနက်မလိုဘဲ ဖတ်နိုင်သည်'):(lang==='ko'? `저장된 성경 ${offlineCounts[item.id]||0}/66권`:`သိမ်းပြီး ${offlineCounts[item.id]||0}/၆၆ အုပ်`)}
       </div>
       <div role="progressbar" aria-label={item.label} aria-valuemin={0} aria-valuemax={books.length} aria-valuenow={offlineCounts[item.id]||0} style={{height:7,background:'var(--line)',borderRadius:9,overflow:'hidden'}}>
         <div style={{height:'100%',width:`${(offlineCounts[item.id]||0)/books.length*100}%`,background:'#2875bd',transition:'width .15s'}}/>
       </div>
       {offlineError[item.id]&&<p role="alert" style={{margin:0,fontSize:12,color:'#b34949',lineHeight:1.6}}>{offlineError[item.id]}</p>}
-      <button type="button" disabled={Boolean(offlineDownloading&&offlineDownloading!==item.id)||offlineCounts[item.id]===books.length||Boolean(offlineError.storage)} onClick={()=>offlineDownloading===item.id?downloadController.current?.abort():downloadOffline(item.id)} style={{minHeight:43,background:'#286fbd',border:0,borderRadius:10,color:'#fff',padding:'9px 13px',font:'inherit',fontSize:13,fontWeight:700,opacity:(offlineDownloading&&offlineDownloading!==item.id)||offlineCounts[item.id]===books.length?.55:1}}>
+      <button type="button" disabled={Boolean(offlineChecking[item.id]&&offlineDownloading!==item.id)||Boolean(offlineDownloading&&offlineDownloading!==item.id)||offlineCounts[item.id]===books.length||Boolean(offlineError.storage&&offlineDownloading!==item.id)} onClick={()=>offlineDownloading===item.id?downloadController.current?.abort():downloadOffline(item.id)} style={{minHeight:43,background:'#286fbd',border:0,borderRadius:10,color:'#fff',padding:'9px 13px',font:'inherit',fontSize:13,fontWeight:700,opacity:(offlineDownloading&&offlineDownloading!==item.id)||offlineCounts[item.id]===books.length?.55:1}}>
         {offlineDownloading===item.id?(lang==='ko'?'일시정지':'ခေတ္တရပ်ရန်'):offlineCounts[item.id]===books.length?(lang==='ko'?'다운로드 완료':'သိမ်းပြီးပါပြီ'):offlineCounts[item.id]?(lang==='ko'?'이어서 다운로드':'ဆက်လက် ဒေါင်းလုဒ်လုပ်ရန်'):(lang==='ko'?'오프라인 저장':'အော့ဖ်လိုင်း သိမ်းရန်')}
       </button>
     </div>)}

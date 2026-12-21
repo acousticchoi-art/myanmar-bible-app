@@ -2,11 +2,10 @@ import { restoreJudson } from './restoreJudson.js'
 import { readOfflineBible, saveOfflineBible } from './offlineBible.js'
 import { readSource } from './bibleSource.js'
 import { shareBookRequest, abortError } from './sharedBookRequest.js'
+import { isCompleteBookData } from './bookIntegrity.js'
 
 export async function loadLocalBook(version, book, { requireOfflineSave=false, reader=false, signal }={}) {
-  const complete = data => data?.bookCode === book.code &&
-    Object.keys(data.chapters || {}).length === book.chapters &&
-    Object.values(data.chapters).every(chapter => chapter?.length)
+  const complete = data => isCompleteBookData(book,data)
   const cached = await readOfflineBible(version,book.code).catch(()=>null)
   if (signal?.aborted) throw abortError(signal)
   if (complete(cached)) return cached

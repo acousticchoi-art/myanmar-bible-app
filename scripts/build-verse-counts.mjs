@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { books } from '../src/data/burmeseBible.js'
+import { isCompleteBookData } from '../src/data/bookIntegrity.js'
 import expectedKjv from './verse-counts/kjv.mjs'
 
 // Derive local counts from the exact Bible files served by the app.
@@ -12,7 +13,7 @@ for (const book of books) {
   for (const version of ['my','msb','ko','kjv']) {
     const folder = version === 'ko' ? 'ko/books' : version
     const data = JSON.parse(await readFile(new URL('../public/bible/'+folder+'/'+book.code+'.json', import.meta.url),'utf8'))
-    if (data.bookCode !== book.code) throw Error('Wrong book: '+version+' '+book.code)
+    if (!isCompleteBookData(book,data)) throw Error('Incomplete Bible book: '+version+' '+book.code)
     counts[version][book.code] = Array.from({length:book.chapters},(_,i) =>
       Math.max(0,...(data.chapters[i+1]||[]).map(v=>Number(String(v.number).split('-').pop())||0))
     )

@@ -1,4 +1,6 @@
 import { restoreJudson } from './restoreJudson.js'
+import { books, getBookMetadata } from './bookMetadata.js'
+import { isCompleteBookData, storedBibleKey, verifiedBibleKey, collectVerifiedBookCodes } from './bookIntegrity.js'
 // Kyanza offline Bible storage. Uses IndexedDB so full-book text does not fill localStorage.
 const DB_NAME = 'kyanza-offline-bible';
 const STORE = 'books';
@@ -43,22 +45,35 @@ async function transaction(mode, action) {
     tx.onerror = () => {};
   });
 }
-const key = (version, code) => version + ':' + code;
 export async function readOfflineBible(version, code) {
-  const entry = await transaction('readonly', store => store.get(key(version, code)));
+  const entry = await transaction('readonly', store => store.get(storedBibleKey(version, code)));
   const data=entry?.data || null;
+  if(!isCompleteBookData(getBookMetadata(code),data)){
+    // Retain old text until a complete replacement is downloaded; remove only
+    // its verification marker so an incomplete book can be downloaded again.
+    if(entry)try{await transaction('readwrite',store=>store.delete(verifiedBibleKey(version,code)))}catch{}
+    return null;
+  }
   return version==='my'?restoreJudson(data):data;
 }
 export async function saveOfflineBible(version, code, data) {
-  if (!data?.chapters?.[1]?.length) throw new Error('Incomplete Bible data: ' + version + ':' + code);
-  await transaction('readwrite', store => store.put({ id: key(version, code), data }));
+  if(!isCompleteBookData(getBookMetadata(code),data))throw Error('Incomplete Bible data: '+version+':'+code);
+  // The data and its verified marker commit together in one transaction.
+  await transaction('readwrite', store => {
+    store.put({id:storedBibleKey(version,code),data});
+    return store.put({id:verifiedBibleKey(version,code)});
+  });
 }
-export async function getSavedBibleCodes(version) {
-  const ids = await transaction('readonly', store => store.getAllKeys());
-  const prefix = version + ':';
-  return new Set(ids.filter(id => String(id).startsWith(prefix)).map(id => String(id).slice(prefix.length)));
+export async function getSavedBibleCodes(version,{forceVerify=false,signal}={}) {
+  const keys=new Set(await transaction('readonly',store=>store.getAllKeys()));
+  return collectVerifiedBookCodes({
+    version,books,keys,forceVerify,signal,
+    read:id=>transaction('readonly',store=>store.get(id)),
+    mark:id=>transaction('readwrite',store=>store.put({id})),
+    unmark:id=>transaction('readwrite',store=>store.delete(id))
+  });
 }
 
 export const readBurmeseOffline = code => readOfflineBible('my', code);
 export const saveBurmeseOffline = (code, data) => saveOfflineBible('my', code, data);
-export const getSavedBurmeseCodes = () => getSavedBibleCodes('my');
+export const getSavedBurmeseCodes = options => getSavedBibleCodes('my',options);
