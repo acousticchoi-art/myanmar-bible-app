@@ -16,15 +16,15 @@
   "theme_color": "#F4EEE4",
   "icons": [
     {
-      "src": "/kyanza-home-icon.png",
-      "sizes": "180x180",
+      "src": "/kyansar-a1-192.png",
+      "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/kyanza-icon.svg",
-      "sizes": "192x192 512x512 any",
-      "type": "image/svg+xml",
+      "src": "/kyansar-a1-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
