@@ -3,7 +3,7 @@ const SHELL = '__KYANZA_SHELL_VERSION__';
 const REQUIRED_BUNDLES = __KYANZA_REQUIRED_BUNDLES__;
 const RUNTIME = 'kyanza-static-v1';
 const ASSET_MANIFEST = '/offline-assets.json';
-const OFFLINE_ICONS = ['/manifest.webmanifest', '/kyansar-a1-192.png', '/kyansar-a1-180.png', '/kyansar-a1-512.png'];
+const OFFLINE_ICONS = ['/manifest.webmanifest', '/kyansar-walnut-192.png', '/kyansar-walnut-180.png', '/kyansar-walnut-512.png'];
 
 function entryAssets(html){
   return [...new Set([...html.matchAll(/(?:src|href)\s*=\s*["'](\/assets\/[^"']+)["']/g)].map(match=>match[1]).filter(path=>/\.(js|css)(?:\?|$)/.test(path)))];

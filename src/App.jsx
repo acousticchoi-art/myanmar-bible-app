@@ -1149,7 +1149,7 @@ function FirstLaunchSetup({onStart}){
     <div style={{minHeight:'100dvh',padding:'max(18px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom))',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}>
       <form onSubmit={event=>{event.preventDefault();try{onStart(language,primary,secondary)}catch{setError(true)}}} style={{width:'min(100%,440px)',display:'grid',gap:14}}>
         <div style={{display:'grid',justifyItems:'center',gap:5,textAlign:'center'}}>
-          <img src="/kyansar-a1-192.png" alt="" style={{borderRadius:"22%",width:48,height:48}}/>
+          <img src="/kyansar-walnut-192.png" alt="" style={{borderRadius:"22%",width:48,height:48}}/>
           <strong style={{fontSize:20}}>Kyansar Bible</strong>
           <h1 style={{fontSize:21,margin:'3px 0'}}>{ko?'성경 앱 시작하기':'ကျမ်းစာအက်ပ် စတင်ရန်'}</h1>
           <p style={{fontSize:12,color:'var(--muted)',margin:0,lineHeight:1.5}}>{ko?'처음 한 번만 읽기 환경을 설정합니다.':'မဖတ်မီ ဘာသာစကားနှင့် ဘာသာပြန်ကျမ်းကို ရွေးပါ။'}</p>
@@ -2109,7 +2109,7 @@ export default function App() {
     try{sessionStorage.setItem('kyanza-splash-seen','1')}catch{}
   }
   if(showSetup)return <FirstLaunchSetup onStart={finishSetup}/>
-  return <main data-paper={tab==='read'?sty.paper:undefined} style={{'--ky-line':sty.line,'--ky-gap':sty.gap/100+'em'}} onClickCapture={closeVersionsOutside} className={(dark?'app dark':'app')+(immersive?' immersive':'')} lang={lang==='ko'?'ko':'my'}>{showBrandSplash&&<div className="kyanza-splash" aria-label="Kyansar Bible"><img src="/kyansar-a1-192.png" alt="" style={{borderRadius:"22%"}}/><div className="kyanza-splash-name">Kyansar</div><div className="kyanza-splash-myanmar">ကျမ်းစာ</div><div className="kyanza-splash-tagline">THE WORD OF GOD</div></div>}
+  return <main data-paper={tab==='read'?sty.paper:undefined} style={{'--ky-line':sty.line,'--ky-gap':sty.gap/100+'em'}} onClickCapture={closeVersionsOutside} className={(dark?'app dark':'app')+(immersive?' immersive':'')} lang={lang==='ko'?'ko':'my'}>{showBrandSplash&&<div className="kyanza-splash" aria-label="Kyansar Bible"><img src="/kyansar-walnut-192.png" alt="" style={{borderRadius:"22%"}}/><div className="kyanza-splash-name">Kyansar</div><div className="kyanza-splash-myanmar">ကျမ်းစာ</div><div className="kyanza-splash-tagline">THE WORD OF GOD</div></div>}
     {immersive&&<><style>{'.app.immersive{padding-top:calc(48px + env(safe-area-inset-top))!important;padding-bottom:0!important}.app.immersive>.reader-topbar,.app.immersive>.bottom-nav{display:none!important}'}</style>
       <button type="button" onClick={()=>focusReader(false)} style={{position:'fixed',top:'calc(4px + env(safe-area-inset-top))',right:14,zIndex:45,borderRadius:20,padding:'0 14px',minHeight:40,background:'var(--surface)',color:'var(--text)',border:'1px solid var(--line)'}}>{lang==='ko'?'전체 화면 종료':'မျက်နှာပြင်အပြည့်မှ ထွက်ရန်'} ×</button></>}
     {tab==='read'&&hold.enabled&&hold.supported&&hold.state==='failed'&&<button onClick={hold.toggle} style={{display:'block',margin:'6px auto',color:'var(--text)',background:'var(--surface)',border:'1px solid var(--line)'}}>{lang==='ko'?'화면 켜짐 유지 실패 · 끄기':'မျက်နှာပြင်ကို ဆက်ဖွင့်ထား၍ မရပါ · ပိတ်ရန်'}</button>}
@@ -2434,7 +2434,7 @@ export default function App() {
     </div>}{originalTarget&&<OriginalLanguageDialog target={originalTarget} lang={lang} onClose={()=>setOriginalTarget(null)}/>}{comparisonTarget&&<VerseComparisonDialog target={comparisonTarget} lang={lang} onClose={()=>setComparisonTarget(null)}/>}{showInstall&&!installed&&<div role="presentation" onClick={dismissInstall} style={{position:'fixed',inset:0,zIndex:120,background:'rgba(20,24,30,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
       <section role="dialog" aria-modal="true" aria-label={lang==='ko'?'앱 설치':'အက်ပ် ထည့်သွင်းရန်'} onClick={e=>e.stopPropagation()} style={{width:'min(100%,420px)',maxHeight:'85dvh',overflowY:'auto',borderRadius:18,background:'var(--surface)',color:'var(--text)',padding:18,display:'grid',gap:12}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><strong>{lang==='ko'?'홈 화면에 Kyansar 설치':'ပင်မမျက်နှာပြင်တွင် Kyansar ထည့်ရန်'}</strong><button type="button" onClick={dismissInstall} aria-label={lang==='ko'?'닫기':'ပိတ်ရန်'} style={{border:0,background:'transparent',color:'var(--text)',padding:5}}><X size={20}/></button></div>
-        <img src="/kyansar-a1-192.png" alt="" style={{borderRadius:"22%",width:60,height:60,justifySelf:'center'}}/>
+        <img src="/kyansar-walnut-192.png" alt="" style={{borderRadius:"22%",width:60,height:60,justifySelf:'center'}}/>
         <p style={{margin:0,fontSize:13,lineHeight:1.7}}>{lang==='ko'?'홈 화면에서 Kyansar 아이콘을 눌러 성경 앱을 바로 열 수 있습니다.':'ပင်မမျက်နှာပြင်ရှိ Kyansar အိုင်ကွန်ကို နှိပ်၍ ကျမ်းစာကို တိုက်ရိုက် ဖွင့်နိုင်ပါသည်။'}</p>
         {(ios||installHelp)&&<div style={{border:'1px solid var(--line)',borderRadius:10,padding:12,fontSize:13,lineHeight:1.7,background:'var(--surface2)'}}>
           <strong>{ios?(lang==='ko'?'iPhone / iPad 설치 방법':'iPhone / iPad ထည့်သွင်းနည်း'):(lang==='ko'?'브라우저에서 설치하기':'ဘရောက်ဇာမှ ထည့်သွင်းနည်း')}</strong>
