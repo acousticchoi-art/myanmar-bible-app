@@ -311,9 +311,9 @@ export function formatReadingSummary(stats,year,lang='ko',month=null){
     lines.push((ko?'전체: ':'စုစုပေါင်း: ')+number(stats.completed)+' / '+number(total)+chapterUnit+' ('+(stats.completed*100/total).toFixed(1)+'%)',
       (ko?'구약: ':'ဓမ္မဟောင်း: ')+number(stats.old.chapters)+' / '+number(stats.old.total)+chapterUnit,
       (ko?'신약: ':'ဓမ္မသစ်: ')+number(stats.newer.chapters)+' / '+number(stats.newer.total)+chapterUnit,
-      (ko?'완독한 성경: ':'အပြီးဖတ်သော ကျမ်းစာအုပ်: ')+number(stats.old.finished+stats.newer.finished)+' / '+number(stats.old.books+stats.newer.books)+bookUnit,
+      (ko?'완독한 성경: ':'အဆုံးထိ ဖတ်ပြီးသော ကျမ်းစာအုပ်: ')+number(stats.old.finished+stats.newer.finished)+' / '+number(stats.old.books+stats.newer.books)+bookUnit,
       (ko?'읽은 날: ':'ဖတ်ခဲ့သောရက်: ')+number(stats.days)+dayUnit,
-      (ko?'최장 연속 통독: ':'အကြာဆုံး ဆက်တိုက်ဖတ်ရှုမှု: ')+number(stats.longest)+dayUnit)
+      (ko?'최장 연속 통독: ':'ဆက်တိုက်ဖတ်ခဲ့သည့် အများဆုံးရက်: ')+number(stats.longest)+dayUnit)
     if(stats.undated)lines.push(ko?'※ 날짜 미상 '+number(stats.undated)+'장은 읽은 날 및 연속 통독일에서 제외':'※ ရက်စွဲမသိသော '+number(stats.undated)+' အခန်းကို ရက်အလိုက် စာရင်းတွင် မထည့်တွက်ပါ။')
   }
   lines.push('','Kyansar Bible','https://myanmar-bible-app.vercel.app/')

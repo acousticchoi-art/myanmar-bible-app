@@ -135,7 +135,7 @@ export function VerseImage({ko,target,match,reference,myName,versionName}){
     catch(e){if(e.name!=='AbortError')say(pick('이미지를 저장해서 공유해 주세요.','ပုံကို သိမ်းပြီး မျှဝေပါ။'))}
   }
   return <div style={{display:'grid',minWidth:0,gap:8,overflowAnchor:'none'}}>
-    {!preview?<button className="menu-return-button" disabled={busy||!result} onClick={()=>prepare()}>{result?.error?pick('카드 다시 불러오기','ထပ်ကြိုးစားရန်'):busy||!result?pick('카드 만드는 중…','ပုံဖန်တီးနေသည်…'):pick('다시 시도','ထပ်ကြိုးစားရန်')}</button>:<>
+    {!preview?<button className="menu-return-button" disabled={busy||!result} onClick={()=>prepare()}>{result?.error?pick('카드 다시 불러오기','ထပ်မံကြိုးစားရန်'):busy||!result?pick('카드 만드는 중…','ပုံဖန်တီးနေသည်…'):pick('다시 시도','ထပ်မံကြိုးစားရန်')}</button>:<>
       <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
         {navigator.share&&navigator.canShare?.({files:[preview.file]})&&<button className="menu-return-button" onClick={share}>{pick('공유','မျှဝေရန်')}</button>}
         <a className="menu-return-button" href={preview.url} download={preview.file.name}>{pick('이미지 저장','ပုံသိမ်းရန်')}</a>

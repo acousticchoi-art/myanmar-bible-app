@@ -22,7 +22,7 @@ const labels = ko ? {
 
   unavailable: 'စာရင်းဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ပြီး ပြန်ဖွင့်ပါ။',
   noNumber: 'ဤနံပါတ်အတွက် ပုံမရှိပါ။', loading: 'ဖွင့်နေသည်…',
-  imageError: 'ပုံဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ပြီး ထပ်ကြိုးစားပါ။',
+  imageError: 'ပုံဖွင့်၍မရပါ။ အင်တာနက်ကို စစ်ပြီး ထပ်မံကြိုးစားပါ။',
   extra: 'ထပ်ဆောင်းပုံ', page: 'စာမျက်နှာ', sample: 'ဥပမာ ၁',
 }
 
@@ -68,13 +68,13 @@ function Scan({item, label, t, zoom, recent, saved, toggle, ko, children}) {
       {children}
       <button type="button" className="save-score" disabled={!ready||saving||failed} aria-pressed={saved} onClick={update}>
         {saved?<Check size={16}/>:<Download size={16}/>}
-        {saving?'…':saved?(ko?'저장 해제':'သိမ်းထားမှု ဖယ်ရန်'):(ko?'오프라인 저장':'အော့ဖ်လိုင်း သိမ်းရန်')}
+        {saving?'…':saved?(ko?'저장 해제':'သိမ်းထားသည့်ဖိုင်ကို ဖယ်ရန်'):(ko?'오프라인 저장':'အော့ဖ်လိုင်း သိမ်းရန်')}
       </button>
     </div>
-    {saveError&&<p role="alert">{ko?'저장 공간을 확인하고 다시 시도하세요.':'နေရာလွတ် စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။'}</p>}
+    {saveError&&<p role="alert">{ko?'저장 공간을 확인하고 다시 시도하세요.':'နေရာလွတ် စစ်ဆေးပြီး ထပ်မံကြိုးစားပါ။'}</p>}
     {failed?<div role="alert">
       <p>{navigator.onLine?t.imageError:ko?'저장되지 않은 페이지입니다. 온라인에서 열어 저장하세요.':'မသိမ်းရသေးပါ။ အင်တာနက်ချိတ်ဆက်ပြီး သိမ်းပါ။'}</p>
-      <button className="menu-return-button" onClick={()=>{setFailed(false);setUrl('');retry(n=>n+1)}}>{ko?'다시 시도':'ထပ်ကြိုးစားရန်'}</button>
+      <button className="menu-return-button" onClick={()=>{setFailed(false);setUrl('');retry(n=>n+1)}}>{ko?'다시 시도':'ထပ်မံကြိုးစားရန်'}</button>
     </div>:!url?<p role="status">{t.loading}</p>:<div className="w-scan"><img onLoad={()=>setReady(true)} src={url} alt={label} decoding="async" style={{width:zoom?'180%':'100%'}}
     onError={()=>{recent.delete(path);setFailed(true)}}/></div>}</>
 }
@@ -227,7 +227,7 @@ export default function Worship({lang,initialNumber}) {
       </form>
       <div className="w-filter" role="group" aria-label={ko?'목록 필터':'စစ်ထုတ်ရန်'}>
         {hymns&&<button type="button" aria-pressed={matched} onClick={()=>{setMatchedOnly(!matched);setCandidates(false)}}>
-          <Languages size={16}/>{ko?'한국 찬송가 매칭':'ကိုရီးယားနှင့်တူ'}
+          <Languages size={16}/>{ko?'한국 찬송가 매칭':'ကိုရီးယားသီချင်းတွဲ'}
         </button>}
         {hymnCatalog&&<button type="button" aria-pressed={favoritesOnly} onClick={()=>setFavoritesOnly(!favoritesOnly)}>
           <Star size={15} fill={favoritesOnly?'currentColor':'none'}/>{favoriteLabel}
@@ -241,7 +241,7 @@ export default function Worship({lang,initialNumber}) {
         {ko?'영문 제목으로 추정한 후보만 보기':'အင်္ဂလိပ်ခေါင်းစဉ်ဖြင့် ခန့်မှန်းထားသော သီချင်းများသာ ပြရန်'}
       </label>}
     </>}
-    {catalog===null?<p role="status">{t.loading}</p>:catalog===false?<div role="alert">{t.unavailable} <button className="menu-return-button" onClick={()=>{setCatalog(null);retry(n=>n+1)}}>{ko?'다시 시도':'ထပ်ကြိုးစားရန်'}</button></div>:current?
+    {catalog===null?<p role="status">{t.loading}</p>:catalog===false?<div role="alert">{t.unavailable} <button className="menu-return-button" onClick={()=>{setCatalog(null);retry(n=>n+1)}}>{ko?'다시 시도':'ထပ်မံကြိုးစားရန်'}</button></div>:current?
       <>
         <div className="w-tools">
           <button aria-label={ko?(hymnCatalog?'찬송가 목록':'번호 목록'):'စာရင်း'} onClick={()=>choose(-1)}>{hymnCatalog?<List size={19}/>:<Grid2X2 size={18}/>}</button>
@@ -265,7 +265,7 @@ export default function Worship({lang,initialNumber}) {
         {hymns&&!matched&&!searching&&<p className="w-hint">{ko?'미얀마어·영어·한국어 제목 검색 · 새305, 통405':'မြန်မာ၊ အင်္ဂလိပ်၊ ကိုရီးယား ခေါင်းစဉ်ဖြင့် ရှာနိုင်သည်။'}</p>}
         {matched&&!searching&&<p className="w-hint">{ko?(candidates?'영문 제목이 비슷한 곡입니다. 곡조가 다를 수 있습니다.':'악보의 한글 필기 기준입니다. 검색 예시 475 · 새305 · 통405'):(candidates?'သံစဉ် ကွဲနိုင်ပါသည်။':'လက်ရေးမှတ်ချက်အရ စီထားသည်။ ၄၇၅ · KR305 · OLD405')}</p>}
         {koreanCatalog&&!searching&&<p className="w-hint">{ko?'검색 예시 · 305, 나 같은 죄인, 통405':'ကိုရီးယားဓမ္မသီချင်း ၁–၆၄၅ · ၃၀၅၊ ခေါင်းစဉ် သို့မဟုတ် OLD405 ဖြင့် ရှာနိုင်သည်။'}</p>}
-        <p role="status">{favoritesOnly&&!results.length&&!searching&&!savedOnly&&!matched?(ko?'악보에서 ☆ 즐겨찾기를 눌러 곡을 추가하세요.':'သီချင်းဖွင့်ပြီး ☆ အကြိုက်ဆုံးကို နှိပ်ပါ။'):hymnCatalog&&!searching?(ko?'총 '+results.length+'곡':format.format(results.length)+' ပုဒ်'):results.length?(ko?'검색 결과 '+results.length+'건':'ရလဒ် '+format.format(results.length)):(ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။')}</p>
+        <p role="status">{favoritesOnly&&!results.length&&!searching&&!savedOnly&&!matched?(ko?'악보에서 ☆ 즐겨찾기를 눌러 곡을 추가하세요.':'သီချင်းကို ဖွင့်ပြီး ☆ အကြိုက်ဆုံး ခလုတ်ကို နှိပ်ပါ။'):hymnCatalog&&!searching?(ko?'총 '+results.length+'곡':format.format(results.length)+' ပုဒ်'):results.length?(ko?'검색 결과 '+results.length+'건':'ရလဒ် '+format.format(results.length)):(ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။')}</p>
         {results.map(i=><div className="w-result" key={list[i].url||list[i].number}>
           <button onClick={()=>choose(i)}>
             <b>{matched&&<small>{ko?'미얀마':'မြန်မာ'}<br/></small>}{format.format(list[i].number)}{ko?(hymnCatalog?'장':'쪽'):''}</b>

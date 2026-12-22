@@ -24,7 +24,7 @@ export function PrintSermon({folder,rows,label,ko}){
 export function SermonNote({entry,ko,label,onSave}){
  const [note,write]=useState(entry.note||'')
  const dirty=note!==(entry.note||'')
- return <details style={{width:'100%'}}><summary>{label(entry)} · {ko?'설교 메모':'ဟောပြောရန် မှတ်စု'} {dirty?'●':entry.note?'✓':'+'}</summary>
+ return <details style={{width:'100%'}}><summary>{label(entry)} · {ko?'설교 메모':'တရားဟောမှတ်စု'} {dirty?'●':entry.note?'✓':'+'}</summary>
  <textarea maxLength={12000} rows={4} aria-label={label(entry)} value={note} onChange={e=>write(e.target.value)}/>
  <button disabled={!dirty} onClick={()=>onSave(note)}>{ko?'메모 저장':'မှတ်စု သိမ်းရန်'}</button></details>
 }

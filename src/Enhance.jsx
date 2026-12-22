@@ -4,7 +4,7 @@ import {books} from './data/bookMetadata.js'
 import {useReaderBook} from './useReaderBook.js'
 const colors=ko=>ko?['노랑','초록','파랑','분홍','보라']:['အဝါ','အစိမ်း','အပြာ','ပန်းရောင်','ခရမ်း']
 export function Pens({ko,apply,list}){
- return <div className="pen-row">{palette.map((c,i)=><button aria-label={colors(ko)[i]} key={c} data-pen={c} onClick={()=>apply(c)}/>)}<button onClick={()=>apply(null)}>{ko?'지우기':'ဖျက်'}</button><button onClick={list}>{ko?'모아보기':'စာရင်း'}</button></div>
+ return <div className="pen-row">{palette.map((c,i)=><button aria-label={colors(ko)[i]} key={c} data-pen={c} onClick={()=>apply(c)}/>)}<button onClick={()=>apply(null)}>{ko?'지우기':'ဖျက်ရန်'}</button><button onClick={list}>{ko?'모아보기':'စာရင်း'}</button></div>
 }
 function Line({id,version,name,go,color}){
  const [code,c,v]=id.split(':'),book=books.find(b=>b.code===code)
@@ -31,7 +31,7 @@ export function Collection({ko,marked,ink,version,name,go}){
 }
 export function Settings({ko,s,set,start}){
  return <section className="ky-tools">
- {[[ko?'줄 간격':'စာကြောင်းအကွာ','line',1.6,2.6,.1],[ko?'자간':'စာလုံးအကွာ','gap',0,10,1],[ko?'자동 스크롤 속도':'အလိုအလျောက် ရွေ့နှုန်း','speed',8,80,2]].map(([l,k,min,max,step])=><label key={k}>{l} · {s[k]}{k==='gap'?'%':k==='speed'?' px/s':''}<input type="range" value={s[k]} min={min} max={max} step={step} onChange={e=>set({...s,[k]:+e.target.value})}/></label>)}
+ {[[ko?'줄 간격':'စာကြောင်းအကွာ','line',1.6,2.6,.1],[ko?'자간':'စာလုံးအကွာ','gap',0,10,1],[ko?'자동 스크롤 속도':'အလိုအလျောက် ရွှေ့နှုန်း','speed',8,80,2]].map(([l,k,min,max,step])=><label key={k}>{l} · {s[k]}{k==='gap'?'%':k==='speed'?' px/s':''}<input type="range" value={s[k]} min={min} max={max} step={step} onChange={e=>set({...s,[k]:+e.target.value})}/></label>)}
  <div className="ky-wrap">{[['white','흰색','အဖြူ'],['cream','미색','နို့နှစ်ရောင်'],['mint','민트','အစိမ်းနု']].map(([paper,k,m])=><button key={paper} aria-pressed={paper===s.paper} onClick={()=>set({...s,paper})}>{ko?k:m}</button>)}</div>
  <button onClick={start}>▶ {ko?'자동 스크롤 시작':'အလိုအလျောက် ရွှေ့ရန်'}</button></section>
 }
@@ -62,7 +62,7 @@ export function Usage({ko,saved,limited,busy}){
  return <div style={{fontSize:13,lineHeight:1.9}}>
  {ko?'사이트 저장 공간 추정치':'ဝဘ်ဆိုက် သိုလှောင်မှု'} · {info?.quota?mb(info.usage)+' / '+mb(info.quota):'—'}
  {info?.quota>0&&<progress style={{width:'100%'}} max={info.quota} value={info.usage}/>}
- <div>{busy?(ko?'검사 중…':'စစ်ဆေးနေသည်…'):(ko?'역본별 저장 확인 합계':'သိမ်းထားသောကျမ်း အရေအတွက်')+' · '+Object.values(saved).reduce((n,v)=>n+v.size,0)}</div>
+ <div>{busy?(ko?'검사 중…':'စစ်ဆေးနေသည်…'):(ko?'역본별 저장 확인 합계':'သိမ်းထားသော ကျမ်း အရေအတွက်')+' · '+Object.values(saved).reduce((n,v)=>n+v.size,0)}</div>
  {limited&&<small>{ko?'저속 연결 · 미리 읽기 중지, 한 권씩 검색':'လိုင်းနှေးသဖြင့် တစ်အုပ်စီ ရှာဖွေသည်။'}</small>}</div>
 }
 export function About({ko}){

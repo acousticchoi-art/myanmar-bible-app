@@ -31,7 +31,7 @@ export default function ResponsiveReadings({lang}) {
       {value&&<button disabled={results.length!==1}>{ko?'열기':'ဖွင့်ရန်'}</button>}
     </form>
     {results.length===0&&<p role="status">{Number(query)===37
-      ? ko?'원본 책자는 36번 다음에 38번이 나옵니다.':'မူရင်းစာအုပ်တွင် နံပါတ် ၃၆ ပြီးလျှင် ၃၈ ဖြစ်ပါသည်။'
+      ? ko?'원본 책자는 36번 다음에 38번이 나옵니다.':'မူရင်းစာအုပ်တွင် နံပါတ် ၃၆ နောက်၌ ၃၈ ကို ဖော်ပြထားပါသည်။'
       : ko?'검색 결과가 없습니다.':'ရှာမတွေ့ပါ။'}</p>}
     <div className="w-results">{results.map(item=>
       <button key={item.number} onClick={()=>choose(readings.indexOf(item))}>
