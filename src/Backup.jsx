@@ -1,3 +1,4 @@
+import {readInk,clean} from './data/enhance.js'
 import {folderKey,courseKey,validFolders,validCourse,readExtra,mergeExtras} from './data/readerTools.js'
 import { useState } from 'react'
 import { readingOrders } from './data/readingProgress.js'
@@ -13,7 +14,7 @@ export default function Backup({ko,records,allNotes,apply}){
     try{
       const latest=readReadingSnapshot(localStorage)
       const backup=makeBackup(allNotes(),readBookmarkRecords(localStorage),records.highlights,latest.annual,latest.goal,latest.order,latest.progress)
-      backup.extra={folders:readExtra(folderKey),course:readExtra(courseKey)}
+      backup.extra={ink:readInk(),folders:readExtra(folderKey),course:readExtra(courseKey)}
       const link=document.createElement('a')
       link.href=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}))
       link.download='kyanza-'+new Date().toISOString().slice(0,10)+'.json'
@@ -47,6 +48,9 @@ export default function Backup({ko,records,allNotes,apply}){
         const latest=readReadingSnapshot(localStorage)
         const next=mergeBackup({...records,bookmarks:readBookmarkRecords(localStorage),readingProgress:latest.annual,readingGoal:latest.goal,readingOrder:latest.order,mcheyneProgress:latest.progress},incoming,allNotes())
         if(incoming.extra)Object.assign(next,mergeExtras(localStorage,incoming.extra))
+        const oldInk=readInk()
+        next.ink={...clean(incoming.extra?.ink),...oldInk}
+        for(const k of records.highlights)next.ink[k]=oldInk[k]||'yellow'
         writeRecords(localStorage,next)
         apply(next);setIncoming(null)
       })

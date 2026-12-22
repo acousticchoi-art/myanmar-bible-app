@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Kyansar Bible · ကျမ်းစာ",
   "short_name": "Kyansar",
-  "description": "Read, compare Bible translations, and study the Word of God.",
+  "description": "မြန်မာ၊ ကိုရီးယားနှင့် အင်္ဂလိပ် ကျမ်းစာများကို ဖတ်ရှုနှိုင်းယှဉ်ပါ။",
   "lang": "my",
   "start_url": "/",
   "scope": "/",
@@ -27,5 +27,9 @@
       "type": "image/png",
       "purpose": "any"
     }
+  ],
+  "categories": [
+    "books",
+    "education"
   ]
 }

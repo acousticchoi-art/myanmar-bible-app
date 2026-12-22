@@ -19,4 +19,30 @@
 .ky-stage article{margin:16px 0;border-top:1px solid var(--line)}
 .ky-stage small,.ky-stage sup{color:var(--muted);font-size:14px}
 .ky-stage article[lang=my]{font-family:Padauk,"Myanmar Text",sans-serif;line-height:2}
-body:has(.ky-stage){overflow:hidden}
+body:has(.ky-stage){overflow:hidden}.app[data-paper=cream]:not(.dark){--bg:#fbf1dc;--surface:#fff9ec;background:var(--bg)}
+.app[data-paper=mint]:not(.dark){--bg:#ebf5ef;--surface:#f7fffa;background:var(--bg)}
+.app[data-paper]:not(.dark) .reader:has(.scripture-card){background:var(--bg)}
+.app[data-paper] .scripture-card .verse-texts p{line-height:var(--ky-line)!important;letter-spacing:var(--ky-gap)!important}
+.app[data-paper] .scripture-card .verse-texts p:is([data-version=my],[data-version=msb]){line-height:max(1.9,var(--ky-line))!important;letter-spacing:normal!important;word-spacing:normal;word-break:normal;overflow-wrap:anywhere;line-break:auto;font-family:Padauk,"Myanmar Text","Noto Sans Myanmar",sans-serif}
+[data-pen=yellow]{--ink:#ffda44}
+[data-pen=green]{--ink:#57d593}
+[data-pen=blue]{--ink:#6ebcff}
+[data-pen=pink]{--ink:#ff89ad}
+[data-pen=purple]{--ink:#bc91ff}
+.app .scripture-card .verse-texts .verse-ink-highlight[data-pen]{background:linear-gradient(transparent 34%,color-mix(in srgb,var(--ink) 58%,transparent) 34% 94%,transparent 94%)}
+.dark .scripture-card .verse-texts .verse-ink-highlight[data-pen]{color:white;background:color-mix(in srgb,var(--ink) 32%,transparent)}
+.pen-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px}
+.ky-scroll{position:fixed;bottom:calc(80px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:49;background:var(--surface);box-shadow:0 3px 20px #0002;border-radius:18px;padding:6px;flex-wrap:nowrap;white-space:nowrap}
+.pen-row button{background:var(--surface2);color:var(--text);font:inherit;font-size:13px;padding:5px 8px;border:0;min-width:32px;min-height:34px;border-radius:12px}
+.pen-row button[data-pen]{background:var(--ink);border-radius:50%}
+.ky-scroll button{font-size:16px;min-height:42px;min-width:42px}
+.ky-tools textarea{font:inherit;line-height:1.75;resize:vertical;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px;width:100%;box-sizing:border-box}
+.ky-print{position:fixed;left:-200vw;top:0;width:170mm;visibility:hidden}
+@media print{
+ body:has(.ky-print)>:not(.ky-print){display:none!important}
+ body:has(.ky-print),html:has(.ky-print){height:auto!important;overflow:visible!important;background:white!important}
+ .ky-print{position:static;width:auto;display:block;visibility:visible;color:#141414;font:12pt/1.75 "Noto Sans KR",sans-serif}
+ .ky-print section{break-inside:avoid;border-top:1px solid #888;overflow-wrap:anywhere}
+ .ky-print article[lang=my]{font-family:Padauk,"Myanmar Text",sans-serif;line-height:2}
+ .ky-print p{margin:5pt 0}
+}

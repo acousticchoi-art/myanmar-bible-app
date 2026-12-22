@@ -1,8 +1,10 @@
+import {slow,myClean} from './enhance.js'
 import { getSavedBibleCodes, readOfflineBible } from './offlineBible.js'
 
 export function normalizeSearch(value, version) {
   const clean = String(value || '').normalize('NFC').toLowerCase()
-  if (version === 'msb' || version === 'my' || version === 'ko') return clean.replace(/[\s\u200b-\u200d]+/g, '')
+  if(version==='my'||version==='msb')return myClean(clean)
+  if (version === 'ko') return clean.replace(/[\s\u200b-\u200d]+/g, '')
   return clean.replace(/[\u200b-\u200d\ufeff]/g, '').trim().replace(/\s+/g, ' ')
 }
 
@@ -98,7 +100,7 @@ export async function searchBible({ books, versions, loaders, query, signal, onU
       if (localOnly || globalThis.navigator?.onLine === false) return readStored(version,book.code)
       return loaders[version](book,options)
     }
-    const width = localOnly || globalThis.navigator?.deviceMemory <= 2 ? 1 : 3
+    const width = localOnly || slow() || globalThis.navigator?.deviceMemory <= 2 ? 1 : 3
     const options = { signal, failedSources: new Set() }
     let lastUpdate = performance.now()
     let shown = 0

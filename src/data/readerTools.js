@@ -26,7 +26,7 @@ export function courseProgress(c,annual,today){
 export function validFolders(data){
   return Array.isArray(data)&&data.every(f=>typeof f?.title==='string'&&f.title.trim()&&f.title.length<=100&&Array.isArray(f.items)&&f.items.every(p=>{
     const b=books.find(x=>x.code===p?.code)
-    return b&&Number.isInteger(p.chapter)&&p.chapter>=1&&p.chapter<=b.chapters&&Array.isArray(p.verses)&&p.verses.length>0&&p.verses.every(v=>Number.isInteger(v)&&v>0&&v<=200)
+    return b&&(p.note===undefined||(typeof p.note==='string'&&p.note.length<=12000))&&Number.isInteger(p.chapter)&&p.chapter>=1&&p.chapter<=b.chapters&&Array.isArray(p.verses)&&p.verses.length>0&&p.verses.every(v=>Number.isInteger(v)&&v>0&&v<=200)
   }))
 }
 export function readExtra(key,storage=localStorage){
