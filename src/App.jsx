@@ -22,7 +22,7 @@ import { bookmarkStorageKey, bookmarkVersion, bookmarkTimestamp, resolveBookmark
 import { Component, Fragment, lazy, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { books } from './data/burmeseBible'
 import { getSavedBibleCodes, getSavedBibleVersionsForBook } from './data/offlineBible'
-import { FolderPlus, BookOpen, Bookmark, Headphones, Home, Search, Highlighter, NotebookPen, Share2, ChevronDown, ChevronLeft, ChevronRight, Type, Sun, Moon, X, Check, CalendarDays, Sparkles, Languages, Columns2, Copy, Music2, HardDrive } from 'lucide-react'
+import { FolderPlus, BookOpen, Bookmark, Headphones, Home, Search, Highlighter, NotebookPen, Share2, ChevronDown, ChevronLeft, ChevronRight, Type, Sun, Moon, X, Check, CalendarDays, Languages, Columns2, Copy, Music2, HardDrive } from 'lucide-react'
 
 const Study=lazy(()=>import('./Study.jsx'))
 const Ministry=lazy(()=>import('./Ministry.jsx'))
@@ -1464,18 +1464,21 @@ export default function App() {
   const readingScroll=useRef(null)
   const readingKey=book.code+':'+chapter+':'+primaryVersion+':'+(compare?secondaryVersion:'single')
   const [optionPage,setOptionPage]=useState(null)
-  const optionItems=[
-    ['font',Type,'본문 글자 크기','ကျမ်းစာ စာလုံးအရွယ်အစား'],
-    ['reading',Columns2,'읽기 환경','ဖတ်ရှုမှုအပြင်အဆင်'],
-    ['ink',Highlighter,'형광펜 모아보기','အရောင်ခြယ်ထားသော ကျမ်းပိုဒ်များ'],
-    ['study',BookOpen,'성경 공부','ကျမ်းစာလေ့လာရန်'],
-    ['about',Sparkles,'앱 정보 · 의견 보내기','အက်ပ်အကြောင်းနှင့် အကြံပြုချက်'],
-    ['ministry',NotebookPen,'설교 · 인명과 지명 · 찬송','တရားဟောချက်၊ လူနှင့်နေရာအမည်၊ ဓမ္မသီချင်း'],
-    ['language',Languages,'앱 언어','အက်ပ်ဘာသာစကား'],
-    ['offline',BookOpen,'오프라인 성경','အင်တာနက်မလိုသော ကျမ်းစာ'],
-    ['backup',Share2,'개인 기록 백업','မှတ်တမ်းများ အရန်သိမ်းရန်']
+  const optionShortcuts=[
+    ['ink',Highlighter,'형광펜','အရောင်ခြယ်'],
+    ['study',BookOpen,'성경 공부','ကျမ်းစာလေ့လာ'],
+    ['ministry',NotebookPen,'설교 도구','တရားဟော']
   ]
-  const activeOption=optionItems.find(([id])=>id===optionPage)
+  const optionGroups=[
+    {pages:['font','reading'],Icon:Type,title:lang==='ko'?'글자와 읽기':'စာလုံးနှင့် ဖတ်ရှုမှု',
+      labels:lang==='ko'?{font:'글자 크기',reading:'읽기 환경'}:{font:'စာလုံးအရွယ်',reading:'ဖတ်ရှုမှု'}},
+    {pages:['offline','backup'],Icon:Share2,title:lang==='ko'?'오프라인 성경과 백업':'အော့ဖ်လိုင်းနှင့် အရန်သိမ်းခြင်း',
+      labels:lang==='ko'?{offline:'오프라인 성경',backup:'기록 백업'}:{offline:'အော့ဖ်လိုင်းကျမ်းစာ',backup:'အရန်သိမ်းရန်'}},
+    {pages:['language','about'],Icon:Languages,title:lang==='ko'?'언어와 앱 정보':'ဘာသာစကားနှင့် အက်ပ်အကြောင်း',
+      labels:lang==='ko'?{language:'앱 언어',about:'앱 정보 및 의견'}:{language:'ဘာသာစကား',about:'အက်ပ်အကြောင်း'}}
+  ]
+  const optionGroup=optionGroups.find(group=>group.pages.includes(optionPage))
+  const activeOption=optionGroup?.title||optionShortcuts.find(([id])=>id===optionPage)?.[lang==='ko'?2:3]
   const optionTitle=lang==='ko'?'옵션':'ရွေးချယ်စရာများ'
   const toggleVersions=()=>{setShowNavigator(false);setShowVersions(open=>!open)}
   const closeVersionsOutside=event=>{
@@ -2294,17 +2297,27 @@ export default function App() {
       {historyView==='tracker'?<ReadingTracker lang={lang} annual={annualReading} currentYear={currentReadingYear} today={todayReadingDate} goal={dailyReadingGoal} order={readingOrder} onOrderChange={changeReadingOrder} onGoalChange={changeReadingGoal} mcheyneProgress={mcheyneProgress} mcheyneDate={mcheyneDate} onMcheyneDate={setMcheyneDate} onMcheyneToggle={toggleMcheyneReading} onMcheyneNavigate={openMcheynePassage} viewBook={book} viewChapter={chapter} localBookName={localBookName} onToggle={toggleReadingChapter} onNavigate={navigateToPassage} onRecord={saveReadingRange} onEditRecord={saveReadingEdit} persistError={readingProgressError}/>:history.length===0?<p className="empty-state">{lang==='ko'?'읽은 기록이 없습니다.':'မှတ်တမ်းမရှိသေးပါ။'}</p>:history.map(x=><button className="book-result" key={x.book+':'+x.chapter} onClick={()=>{const b=books.find(y=>y.code===x.book);if(b){setBook(b);setChapter(x.chapter);setTab('read',true)}}}><CalendarDays/><span>{books.find(b=>b.code===x.book)?localBookName(books.find(b=>b.code===x.book)):x.bookName} {lang==='ko'?x.chapter+'장':'အခန်းကြီး '+x.chapter}</span><ChevronRight/></button>)}
     </section> : <section className="reader options-page">
       <div className="menu-page-heading options-page-title">
-        <h1>{activeOption?activeOption[lang==='ko'?2:3]:optionTitle}</h1>
+        <h1>{activeOption||optionTitle}</h1>
         <button className="menu-return-button" onClick={()=>activeOption?setOptionPage(null):setTab('read')}>
           {activeOption?<ChevronLeft size={17}/>:<BookOpen size={17}/>}
           <span>{activeOption?optionTitle:(lang==='ko'?'성경으로 돌아가기':'ကျမ်းစာသို့ ပြန်သွားရန်')}</span>
         </button>
       </div>
-      {!activeOption&&<div className="options-group option-index">
-        {optionItems.map(([id,Icon,ko,my])=><button key={id} type="button" className="option-row" onClick={()=>{if(id==='ministry')selectSermon(null);setOptionPage(id)}}>
-          <span className="option-row-icon"><Icon size={18}/></span>
-          <span className="option-title">{lang==='ko'?ko:my}</span><ChevronRight size={17} aria-hidden="true"/>
-        </button>)}
+      {!activeOption&&<>
+        <div className="option-shortcuts">
+          {optionShortcuts.map(([id,Icon,ko,my])=><button key={id} type="button" onClick={()=>{if(id==='ministry')selectSermon(null);setOptionPage(id)}}>
+            <Icon size={21} aria-hidden="true"/><span>{lang==='ko'?ko:my}</span>
+          </button>)}
+        </div>
+        <div className="options-group option-index">
+          {optionGroups.map(({pages,Icon,title})=><button key={pages[0]} type="button" className="option-row" onClick={()=>setOptionPage(pages[0])}>
+            <span className="option-row-icon"><Icon size={18}/></span>
+            <span className="option-title">{title}</span><ChevronRight size={17} aria-hidden="true"/>
+          </button>)}
+        </div>
+      </>}
+      {optionGroup&&<div className="option-switch" role="group" aria-label={optionGroup.title}>
+        {optionGroup.pages.map(id=><button key={id} type="button" aria-pressed={optionPage===id} onClick={()=>setOptionPage(id)}>{optionGroup.labels[id]}</button>)}
       </div>}
       {optionPage==='ink'&&<Collection ko={lang==='ko'} marked={marked} ink={ink} version={primaryVersion} name={localBookName} go={navigateToPassage}/>}
       {optionPage==='study'&&<DeferredError ko={lang==='ko'}><Suspense fallback={<DeferredLoading ko={lang==='ko'}/>}><Study ko={lang==='ko'} name={localBookName} book={book} chapter={chapter} go={navigateToPassage}/></Suspense></DeferredError>}
