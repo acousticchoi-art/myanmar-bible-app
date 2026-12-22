@@ -1,3 +1,4 @@
+import {missingDays} from './data/release.js'
 import {useState,useEffect,useMemo} from 'react'
 import {folderKey,courseKey,readExtra,courseProgress,validCourse,datePlus} from './data/readerTools.js'
 export function Years({annual,years,ko,mc,total}){
@@ -43,14 +44,7 @@ export function Course({ko,today,annual,onNavigate,name}){
   function daysLabel(n){return n+(ko?'일':' ရက်')}
 }
 export function Missed({today,records,day,choose,ko}){
-  const items=useMemo(()=>{
-  const result=[]
-  for(let d=today.slice(0,4)+'-01-01';d<=today;d=datePlus(d,1)){
-    const n=day(d).filter((_,i)=>!Object.prototype.hasOwnProperty.call(records,d.slice(5)+':'+i)).length
-    if(n)result.push([d,n])
-  }
-  return result
-  },[records,today,day])
+  const items=useMemo(()=>missingDays(today,records,day,datePlus),[records,today,day])
   const [limit,more]=useState(12)
   return <details className="ky-tools"><summary>{ko?'오늘까지 남은 맥체인 본문':'ယနေ့အထိ ဖတ်ရန်ကျန်'} · {items.reduce((n,r)=>n+r[1],0)}</summary>
     <div className="ky-wrap">{items.slice().reverse().slice(0,limit).map(([d,n])=><button key={d} onClick={e=>{choose(d);e.currentTarget.closest('details').open=false}}>{d.slice(5)} · {n}</button>)}</div>

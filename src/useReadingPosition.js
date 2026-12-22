@@ -40,6 +40,7 @@ export function useReadingPosition({book, chapter, selectedVerse, active, card, 
       }
     }
     initial.current=false
+    let lastWritten
     function save() {
       if (!rows[0].isConnected) return
       const y=top()
@@ -52,7 +53,10 @@ export function useReadingPosition({book, chapter, selectedVerse, active, card, 
       const row=rows[lo]
       const anchor=Number(row.id.slice(6))
       const offset=Math.round(row.getBoundingClientRect().top-y)
-      try { localStorage.setItem(key, JSON.stringify({book,chapter,verse:latest.current,anchor,offset})) } catch {}
+      try {
+        const snapshot=JSON.stringify({book,chapter,verse:latest.current,anchor,offset})
+        if(snapshot!==lastWritten){localStorage.setItem(key,snapshot);lastWritten=snapshot}
+      } catch {}
     }
     function schedule(){
       clearTimeout(timer)

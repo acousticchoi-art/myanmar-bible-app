@@ -1,3 +1,4 @@
+import {version} from './data/release.js'
 import {useState,useEffect,useRef} from 'react'
 import {palette,read,logKey} from './data/enhance.js'
 import {books} from './data/bookMetadata.js'
@@ -68,14 +69,14 @@ export function Usage({ko,saved,limited,busy}){
 export function About({ko}){
  const [rows,update]=useState(()=>read(logKey,[])),[value,write]=useState(''),[message,say]=useState('')
  async function send(share){
-   const text='Kyansar 1.1.0\n'+value.trim()
+   const text='Kyansar '+version+'\n'+value.trim()
    try{if(share)await navigator.share({text});else{await navigator.clipboard.writeText(text);say(ko?'복사됨':'ကူးယူပြီး')}}catch(e){if(e.name!=='AbortError')say(ko?'직접 복사해 주세요.':'ကိုယ်တိုင် ကူးယူပါ။')}
  }
- return <section className="ky-tools"><strong>Kyansar · 1.1.0</strong>
- <details><summary>{ko?'업데이트 내역':'ပြောင်းလဲချက်များ'}</summary><p>{ko?'다섯 색 형광펜, 자동 스크롤, 설교 메모·타이머·인쇄, 66권 개요와 주제별 말씀을 추가했습니다.':'အရောင်ငါးမျိုး၊ အလိုအလျောက်ရွှေ့ခြင်း၊ တရားဟောမှတ်စု၊ အချိန်မှတ်ခြင်း၊ ပုံနှိပ်ခြင်းနှင့် ကျမ်း ၆၆ အုပ်အကျဉ်းချုပ် ထည့်ထားသည်။'}</p></details>
+ return <section className="ky-tools"><strong>Kyansar · {version}</strong>
+ <details><summary>{ko?'업데이트 내역':'ပြောင်းလဲချက်များ'}</summary><p><b>{version}</b> · {ko?'오늘 읽기, 자주 읽는 성경, 백업 알림, 말씀 이미지 세 가지 색상, 다크 모드 개선':'ယနေ့ဖတ်ရန်၊ မကြာခဏ ဖတ်သောကျမ်းများ၊ အရန်သိမ်းရန် သတိပေးချက်၊ ကျမ်းပိုဒ်ပုံ အရောင်သုံးမျိုးနှင့် အမှောင်မုဒ် ပြင်ဆင်မှု'}</p><p><b>1.1.0</b> · {ko?'다섯 색 형광펜, 자동 스크롤, 설교 메모·타이머·인쇄, 66권 개요와 주제별 말씀을 추가했습니다.':'အရောင်ငါးမျိုး၊ အလိုအလျောက်ရွှေ့ခြင်း၊ တရားဟောမှတ်စု၊ အချိန်မှတ်ခြင်း၊ ပုံနှိပ်ခြင်းနှင့် ကျမ်း ၆၆ အုပ်အကျဉ်းချုပ် ထည့်ထားသည်။'}</p></details>
  <a href="/privacy.html" target="_blank" rel="noopener" style={{color:'var(--accent)'}}>{ko?'개인정보 처리방침':'ကိုယ်ရေးအချက်အလက် မူဝါဒ'} ↗</a>
  <details><summary>{ko?'기기 오류 기록':'စက်ပေါ်ရှိ အမှားမှတ်တမ်း'} · {rows.length}/30</summary>
- {rows.map(([time,kind],i)=><p key={i}>{new Date(time).toLocaleString()} · {kind}</p>)}
+ {rows.map(([time,kind,build,network],i)=><p key={i}>{new Date(time).toLocaleString()} · {kind} {build} {network}</p>)}
  <button disabled={!rows.length} onClick={()=>{localStorage.removeItem(logKey);update([])}}>{ko?'오류 기록 지우기':'အမှားမှတ်တမ်း ဖျက်ရန်'}</button></details>
  <label>{ko?'의견 작성':'အကြံပြုချက်'}<textarea rows={4} maxLength={3000} value={value} onChange={e=>{write(e.target.value);say('')}}/></label>
  <small>{ko?'앱 버전과 작성한 내용만 공유합니다. 수신자는 직접 선택하세요.':'ဗားရှင်းနှင့် ရေးထားသောစာကိုသာ မျှဝေသည်။ လက်ခံသူကို ရွေးပါ။'}</small>

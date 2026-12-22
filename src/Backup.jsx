@@ -1,3 +1,4 @@
+import {remindAt} from './data/release.js'
 import {readInk,clean} from './data/enhance.js'
 import {folderKey,courseKey,validFolders,validCourse,readExtra,mergeExtras} from './data/readerTools.js'
 import { useState } from 'react'
@@ -19,6 +20,8 @@ export default function Backup({ko,records,allNotes,apply}){
       link.href=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}))
       link.download='kyanza-'+new Date().toISOString().slice(0,10)+'.json'
       link.click()
+      // This indicates an export request, not confirmed file delivery.
+      try{remindAt(localStorage,30)}catch{}
       setTimeout(()=>URL.revokeObjectURL(link.href),30000)
       setMessage(ko?'다운로드한 파일을 안전한 곳에 보관하세요.':'ဖိုင်ကို လုံခြုံသောနေရာတွင် သိမ်းပါ။')
     }catch{setMessage(ko?'백업 파일을 만들지 못했습니다.':'အရန်ဖိုင် ဖန်တီး၍မရပါ။')}

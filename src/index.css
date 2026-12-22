@@ -1293,3 +1293,26 @@ body{overflow-x:hidden;background:#fff}
 .options-page .option-switch button[aria-pressed=true]{
   background:var(--surface);border-color:var(--line);font-weight:700;box-shadow:0 1px 3px #0001;
 }
+
+.ky-summary{display:grid;gap:9px;margin:12px 0;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:15px;color:var(--text);line-height:1.75;font-size:14px;overflow-wrap:anywhere}
+.ky-summary summary{cursor:pointer}
+.ky-quick{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.ky-summary button,.ky-quick button{border:1px solid var(--line);background:var(--surface2);color:var(--text);padding:6px 10px;border-radius:11px;font:inherit;font-size:14px;line-height:1.75;min-height:42px;max-width:100%;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.ky-quick button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent);font-weight:700}
+.navigator-modal>.ky-quick{flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;padding:0 12px;margin:4px 0;color:var(--text)}
+.navigator-modal>.ky-quick>*{flex:none;white-space:nowrap}
+.app .bottom-nav .nav-item{flex:1 1 0;min-width:0;min-height:44px;padding:2px;gap:2px}
+.app .bottom-nav .nav-item svg{width:20px;height:20px;flex-shrink:0}
+.app .bottom-nav .nav-item span{font-size:clamp(10px,3vw,12px);line-height:1.7;white-space:normal;overflow-wrap:anywhere}
+.app .option-title,.app .option-row-copy,.app .option-shortcuts span,.app .menu-page-heading h1,.app .ky-tools button{overflow-wrap:anywhere;white-space:normal;min-width:0;line-height:1.7}
+.app.dark{--surface2:#2a313c;--muted:#bcc7d6;--accent:#a9ceff;--line:#404958;color-scheme:dark}
+.app.dark .bottom-nav,.app.dark .navigator-modal,.app.dark .version-modal{background:var(--surface);color:var(--text);border-color:var(--line)}
+.app.dark .bottom-nav .nav-item{color:var(--muted)}
+.app.dark .bottom-nav .nav-item.selected{color:var(--accent);background:var(--surface2)}
+@media(max-width:360px){
+.app .bottom-nav{padding-inline:3px;gap:0}
+.app .option-shortcuts{gap:4px}
+.app .option-shortcuts button{font-size:13px;line-height:1.85}
+.app .options-page-title{flex-wrap:wrap;gap:6px}
+}
+@media(max-height:540px){.navigator-modal>.ky-quick{display:none}}
