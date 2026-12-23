@@ -1,16 +1,8 @@
 import {useEffect,useState,useMemo} from 'react'
-import {frequent,missingDays,remindAt,reminderDue} from './data/release.js'
+import {missingDays,remindAt,reminderDue} from './data/release.js'
 import {courseKey,readExtra,courseProgress,datePlus} from './data/readerTools.js'
 import {currentReadingGoal} from './data/readingProgress.js'
 import {mcheyneDay} from './data/mcheyne.js'
-import {books} from './data/bookMetadata.js'
-
-export function QuickBooks({ko,history,name,go}){
-  const rows=frequent(history).map(x=>({...x,b:books.find(b=>b.code===x.book)})).filter(x=>x.b&&x.chapter>=1&&x.chapter<=x.b.chapters)
-  if(!rows.length)return null
-  return <div className="ky-quick"><small>{ko?'자주 읽는 성경':'မကြာခဏ ဖတ်သောကျမ်းများ'}</small>
-    {rows.map(x=><button key={x.book} onClick={()=>go(x.b,x.chapter,1)}>{name(x.b)} {x.chapter}</button>)}</div>
-}
 
 export function Today({ko,annual,today,goal,order,progress,go,openDay,name}){
   const year=today.slice(0,4),mc=order==='mcheyne'
