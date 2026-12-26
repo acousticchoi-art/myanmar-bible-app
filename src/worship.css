@@ -69,3 +69,28 @@
 
 /* Let the browser defer layout of offscreen hymn titles. */
 .w-results button { content-visibility:auto; contain-intrinsic-block-size:auto 48px }
+
+.w-reading-line {
+  margin-block:16px;
+  padding:14px 16px;
+  border-inline-start:3px solid var(--line);
+  border-radius:0 10px 10px 0;
+}
+.w-reading-response {
+  background:var(--surface2);
+  border-inline-start-color:var(--active);
+}
+.w-reading-role {
+  display:block;
+  margin-bottom:6px;
+  color:var(--muted);
+  font-size:12px;
+  font-weight:600;
+  line-height:1.7;
+}
+.w-reading-line p {
+  margin:0;
+  color:inherit;
+  font-size:inherit;
+}
+.w-reading-response p { font-weight:700 }
