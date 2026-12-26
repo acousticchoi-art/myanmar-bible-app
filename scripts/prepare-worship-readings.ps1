@@ -62,14 +62,14 @@ $index = @'
 58|သန့်ရှင်းသောဝိညာဉ်တော်၏ ဆင်းကြွလာခြင်း|성령강림절|Pentecost|ISA 11:2;1CO 2:10;JHN 14:16,26;ACT 1:8
 59|ကောက်ရိတ်သိမ်းပွဲတော်|추수감사절|Harvest Thanksgiving|PSA 136:1-11,26
 60|အသင်းတော်ဆက်ကပ်ခြင်းနှင့် ကျေးဇူးတော်ချီးမွမ်းပွဲတော်|교회 헌당과 감사|Church Dedication|PSA 135:2-3;2CH 6:2;PSA 24:7;2CH 6:19;ISA 56:7;HAB 2:20
-61|လွတ်လပ်ရေးနေ့ (နိုင်ငံ)|독립기념일|Independence Day|EXO 15:1-2;PSA 126:1-3;ISA 9:2-3
+61|လွတ်လပ်ရေးနေ့ (နိုင်ငံ)|독립기념일|Independence Day|EXO 15:1-2,6;PSA 126:1-3;ISA 9:2-3
 62|ကလေးသူငယ်များနေ့|어린이주일|Children's Day|PSA 127:3-5;MAT 18:3-5;EPH 6:4;PRO 22:6
 63|မိခင်ဖခင်များနေ့|어버이주일|Parents' Day|EXO 20:12;PRO 1:8-9;EPH 6:1-3
 64|ခရစ်တော်မွေးဖွားခြင်း|성탄절|Christmas|ISA 40:5;MIC 5:2;ISA 9:6-7;LUK 2:10-11
 65|နှစ်သစ်မင်္ဂလာ|신년|New Year|PSA 102:11-12,25-27;PSA 90:1-6,12-17
 66|ဝမ်းမြောက်သတင်းသာသနာပြုခြင်း|복음 전도 · 선교|Missions|1CH 16:23-25;JHN 20:21;MAT 28:19-20;ACT 1:8
 67|ဓမ္မကျမ်းစာ ခံယူခြင်း|성경 말씀|Scripture|PSA 119:33-34,103-106;JHN 5:39;2TI 3:16-17
-68|ဆက်ကပ်ခြင်းနှင့်ရာထူးအပ်နှင်းခြင်း|헌신과 임직|Dedication and Ordination|MAT 9:37-38;2CO 3:6;1TI 1:12-14;MAT 25:23;1CO 4:2
+68|ဆက်ကပ်ခြင်းနှင့်ရာထူးအပ်နှင်းခြင်း|헌신과 임직|Dedication and Ordination|MAT 9:37-38;2CO 3:6;1TI 1:12,14;MAT 25:23;1CO 4:2
 '@
 $books = @{}
 $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $UsfmZip))
