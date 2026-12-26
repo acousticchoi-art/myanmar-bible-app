@@ -40,6 +40,13 @@ export default function ResponsiveReadings({lang}) {
       </button>
     )}</div>
   </>
+  let lineNumber = 0
+  const passages = entry.passages.map(passage => ({
+    ...passage,
+    lines: passage.lines
+      .filter(line => line.trim() && line.trim() !== '-')
+      .map(text => ({text, response: lineNumber++ % 2 === 1}))
+  }))
   return <>
     <div className="w-tools" style={{marginTop:16}}>
       <button aria-label={ko?'교독문 목록':'စာရင်း'} onClick={()=>choose(-1)}><Grid2X2 size={18}/></button>
@@ -50,9 +57,14 @@ export default function ResponsiveReadings({lang}) {
     </div>
     <article lang="my" style={{lineHeight:1.95,overflowWrap:'anywhere',fontSize:large?'1.4rem':'1.08rem'}}>
       <h2 lang={ko?'ko':'my'}>{ko?entry.ko:entry.title}</h2>
-      {entry.passages.map(passage=><section key={passage.label}>
+      {passages.map(passage=><section key={passage.label}>
         <h3 style={{fontSize:'1em'}}>{passage.label}</h3>
-        {passage.lines.map((line,i)=><p key={i} style={{fontSize:'inherit',color:'inherit'}}>{line}</p>)}
+        {passage.lines.map((line,i)=><div key={i} className={`w-reading-line${line.response?' w-reading-response':''}`}>
+          <span className="w-reading-role" lang={ko?'ko':'my'}>
+            {line.response ? (ko?'회중':'ပရိသတ်') : (ko?'인도자':'ဦးဆောင်သူ')}
+          </span>
+          <p>{line.text}</p>
+        </div>)}
       </section>)}
     </article>
   </>
